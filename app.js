@@ -7,7 +7,7 @@
     zh: {
       pageTitle: '微光游乐厅 · 迷你互动游戏合集',
       title: '微光游乐厅',
-      lead: '四款原创迷你互动游戏，点击海报即刻开玩。',
+      lead: '五款原创迷你互动游戏，点击海报即刻开玩。',
       play: '开始游玩',
       back: '返回',
       restart: '重开',
@@ -18,7 +18,7 @@
     en: {
       pageTitle: 'Lantern Pocket Arcade',
       title: 'Lantern Pocket Arcade',
-      lead: 'Four original bite-sized games. Click any poster to play immediately.',
+      lead: 'Five original bite-sized games. Click any poster to play immediately.',
       play: 'Play now',
       back: 'Back',
       restart: 'Restart',
@@ -77,6 +77,20 @@
         en: 'It is 2 AM at the gate. Check shadows, badges, and temps across seven rainy nights to catch impostors.'
       },
       controls: { zh: '点击查验', en: 'Tap to inspect' }
+    },
+    {
+      id: 'cat',
+      src: './games/cat/index.html',
+      cover: './covers/cat.webp',
+      wideCard: true,
+      wideStage: true,
+      title: { zh: '偏不让你摸', en: 'No Pets!' },
+      genre: { zh: '3D 撸猫互动', en: '3D Cat Tease' },
+      hook: {
+        zh: '四只脾气各异的 3D 小猫，躲手、抢毛线球、换猫对峙，还能触发脊背龙形态。',
+        en: 'Four stubborn 3D cats that dodge your hand, steal yarn balls, face off, and puff up into Spinosaurus mode.'
+      },
+      controls: { zh: '滑动 / 1–4 / 空格', en: 'Hover / 1–4 / Space' }
     }
   ];
 
@@ -109,7 +123,7 @@
     GAMES.forEach(function (g) {
       var card = document.createElement('button');
       card.type = 'button';
-      card.className = 'poster-card';
+      card.className = 'poster-card' + (g.wideCard ? ' poster-card--wide' : '');
       card.dataset.gameId = g.id;
       card.setAttribute('aria-label', g.title[lang] + ' - ' + t.play);
 
@@ -179,6 +193,7 @@
     var g = GAMES.find(function (item) { return item.id === id; });
     if (!g) return;
     activeGame = g;
+    elCabinet.classList.toggle('cabinet--wide', Boolean(g.wideStage));
     elStageBackdrop.style.backgroundImage = 'url("' + g.cover + '")';
     elStageTitle.textContent = g.title[lang];
     elStage.hidden = false;
@@ -198,6 +213,7 @@
       try { document.exitFullscreen(); } catch (_) {}
     }
     activeGame = null;
+    elCabinet.classList.remove('cabinet--wide');
     elStage.hidden = true;
     elStage.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('stage-open');
