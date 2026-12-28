@@ -1,5 +1,5 @@
 import * as T from './vendor/three/build/three.module.js'
-import {calicoBib} from './ruff.js'
+import {coatColour} from './ruff.js'
 import {palate} from './mouth.js'
 import {V,Q,sin,cos,PI,abs,exp,mix,power,smooth,min,max,clamp,seed,faceAt,surface} from './rig.js'
 const coatLid=[[0x9a784e,0xb69768],[0x292221,0xbe763f],[0x30221f,0x302324],[0xd69256,0xd38c4f]]
@@ -90,6 +90,10 @@ const shading=`
  // rotates below them and the upper lid casts a moving occlusion band.
  vec3 orbit(vec3 coat,vec4 socket,float side,float blink){
    vec2 q=(localFace.xy-socket.xy)/socket.zw;
+   // Ragdoll: soften the inner canthus and round the open lid. Sample
+   // the same atlas as before so the natural reflections follow the gaze.
+   q.y+=longhair*(.109*q.x*side-.051*q.y);
+   q.x*=1.-.045*longhair;
    float d=length(q);
    if(d>2.12||localFace.z<2.28)return coat;
    float X=q.x*side;
@@ -104,9 +108,11 @@ const shading=`
    float roll=fall(along,.53,.994);
    vec2 aim=vec2(eyeAim.x*.243-.018*side,eyeAim.y*.187);
    vec2 disc=q-roll*aim;
+   disc*=1.-.128*longhair*fall(length(disc),.32,.93);
    disc*=vec2(1.-roll*(.24*(eyeAim.z-.44)+.28*excited),1.-roll*.035*excited);
    vec2 openCoord=socket.xy+socket.zw*disc;
    vec3 wet=texture2D(faceAtlas,cell+vec2(.25)+openCoord*vec2(.029017857,-.029017857)).rgb;
+   wet*=mix(vec3(1.),vec3(.72,.94,1.13),longhair*roll*fall(wet.b,.68,.96));
    // The catchlight in the measured iris stays soft, without a second
    // specular spot being applied by the rough fur material.
    float margin=min(top-Y,Y-bottom);
@@ -114,6 +120,7 @@ const shading=`
    float slide=Y>seam?top-seam:bottom-seam;
    float carry=slide*socket.w*fall(along,.77,1.67);
    vec2 lidCoord=localFace.xy-vec2(0.,carry);
+   lidCoord.y+=longhair*socket.w*.109*X;
    vec3 lid=texture2D(lidAtlas,cell+vec2(.25)+lidCoord*vec2(.043526786,-.087053571)).rgb;
    float occ=fall(margin,-.063,.045)*smoothstep(.018,.204,tension);
    float hood=mix(fall(along,.981,1.34),fall(along,1.18,1.83),tension);
@@ -127,10 +134,31 @@ const shading=`
  }
  vec3 expressive(vec3 original){
   vec3 base=original;
+  // The head can turn over the breast while the latter stays with the
+  // planted front feet. Continue the white undercoat across that flexion
+  // so a part in the long guard hairs reveals more fur, not bare skin.
+  if(longhair>.5 && furPoint.x<-10. && localFace.y< -4.3){
+   float bib=fall(furPoint.x,-15.9,-10.)*smoothstep(16.6,20.9,furPoint.y)
+     *fall(localFace.y,-6.14,-4.3)*fall(abs(localFace.x),4.25,7.12);
+   float along=furPoint.y+sin(furPoint.z*1.32)*.41;
+   float lock=furPoint.x+.35*furPoint.z+.14*along+.07*sin(along*1.41+furPoint.x);
+   float tufts=grain(floor(vec2(lock*32.,along*1.67)));
+   float fine=grain(floor(vec2((lock+.041*along)*64.,along*7.3)));
+   base=mix(base,vec3(.69,.736,.75)*(.86+.17*tufts+.103*fine),.84*bib);
+   lidArea=max(lidArea,.77*bib);
+  }
   if(portraitWeight>.001&&localFace.z>-1.65&&abs(localFace.x)<8.2&&abs(localFace.y)<8.3){
     vec2 p=localFace.xy;
     vec2 uv=cell+vec2(.25)+p*vec2(.029017857,-.029017857);
     vec3 coat=texture2D(faceAtlas,uv).rgb;
+    if(longhair>.5){
+     float bridge=1.45-.414*p.y+.41*max(0.,-p.y);
+     float edge=abs(p.x)+.056*sin(29.*p.x+12.*p.y)+.045*sin(18.*p.x-16.*p.y);
+     float blaze=fall(edge,bridge-.22,bridge+.19)*smoothstep(-2.46,-1.73,p.y)*fall(p.y,2.8,3.52);
+     coat=mix(coat,vec3(.669,.638,.609)+.22*coat,blaze*.72);
+     float pink=fall(length((localFace-noseCentre)*vec3(1.,1.4,1.)),.38,.93);
+     coat*=mix(vec3(1.),vec3(1.085,.874,.876),pink);
+    }
     float ear=smoothstep(2.6,4.24,p.y)*smoothstep(2.6,4.56,abs(p.x));
     float front=smoothstep(mix(.43,-1.55,ear),mix(3.41,1.54,ear),localFace.z);
     float margin=fall(abs(p.x),temple.x,temple.y)*smoothstep(-6.65,-3.26,p.y)*fall(p.y,5.19+1.53*ear,7.48+ear);
@@ -262,7 +290,7 @@ export function expression(cat,k,photo,lid){
     diffuseColor.rgb*=(1.-shade)*(.54+.46*smoothstep(.05,3.34,catWorld.y));`).replace('#include <opaque_fragment>',`outgoingLight=mix(outgoingLight,lidDiffuse*vec3(1.09,.981,.91),lidArea*.98);
 #include <opaque_fragment>`)
  }
- calicoBib(mat,k,a)
+ coatColour(mat,k,a)
  const random=seed(101809+k*3211)
  let next=2.55+k*.142,start=-100,pace=.31,hold=.07,soft=0,last=0
  function tick(s,palm,dt,override){

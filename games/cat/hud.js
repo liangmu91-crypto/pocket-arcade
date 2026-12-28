@@ -175,7 +175,7 @@ export function overlay(io,env,portraits){
   if(!feed){
    p.save()
    p.shadowColor='rgba(43,26,10,.39)';p.shadowBlur=9*U;p.shadowOffsetY=1.7*U
-   text('偏不让你摸',x,titleY,(large?31:23)*U,'#fffbed',900,'left')
+   text('摸凹猫',x,titleY,(large?31:23)*U,'#fffbed',900,'left')
    p.restore()
    const cx=right-21*U
    toggle('audio',cx,titleY);toggle('restart',cx-51*U,titleY)

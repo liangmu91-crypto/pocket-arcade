@@ -15,6 +15,10 @@ const mood=[
  {attend:.155,retire:.22,step:.541,lower:.69,trust:1.18,swat:.87},
  {attend:.137,retire:.196,step:.498,lower:.624,trust:1.04,swat:.78}
 ]
+// Keep the trailing tail and the front paws inside narrow viewports.
+// The room's horizontal span stops widening below a square aspect.
+const framing=[[.07,.024],[1.36,.041],[2.81,.069],[.98,.064]]
+const compact=env=>smooth(1.13,.988,env.w/env.h)
 export class Play {
  constructor(env,palm,notify=()=>{},sound=()=>{}){
   this.env=env;this.palm=palm;this.reach=new Reach(palm,env.camera)
@@ -28,6 +32,10 @@ export class Play {
   this.k=k;this.cat=cat;this.a=cat.info;this.field=contactField(cat)
   this.restart(false)
  }
+ restingView(k){
+  const [centre,room]=framing[k],narrow=compact(this.env)
+  return {x:narrow*centre,y:k===0?1.24:-.44,yaw:0,down:0,zoom:-room*narrow}
+ }
  restart(all=false){
   this.s=blank();this.s.time=this.time;this.s.drowsy=0
   if(all){this.seen.fill(0);this.timers.fill(0);this.tried=0;this.total=0}
@@ -37,7 +45,8 @@ export class Play {
   this.awakeAt=this.time;this.message='';this.until=0;this.lastPet=0;this.lift=-1
   this.targets=new Float32Array(11);this.energy=new Float32Array(11)
   this.drag=null;this.setToy();this.reach.reset()
-  this.env.poseCamera({})
+  Object.assign(this.camera,this.restingView(this.k))
+  this.env.poseCamera(this.camera)
   placeCat(this.cat,this.k,this.s);this.field.bake()
  }
  setToy(){
@@ -95,7 +104,14 @@ export class Play {
   }
   if(x<a.body[3][0]-3.46&&y>mid)return y>a.face[1]+2?0:1
   if(x>a.body[0][0]-1.36)return 9
-  if(y<mid+2.12&&x>a.body[3][0]-1.8&&x<a.body[0][0])return 10
+  if(y<mid+2.12&&x>a.body[3][0]-1.8&&x<a.body[0][0]){
+   // The top edge can now dip below the resting flank threshold. Only
+   // widen the dorsal band around the actual skinned rim during a dip.
+   // The underside latch above still owns any deliberate low stroke.
+   if(this.s.w[2]<.08||(!initial&&g.zone!==2))return 10
+   const rim=this.field.rim(x,1,a.back)
+   if(y<max(mid+.47,rim-1.74))return 10
+  }
   return 2
  }
  begin(x,y,id,hover=false){
@@ -116,6 +132,11 @@ export class Play {
   if(old&&old.valid&&old.guide.distanceTo(p)<4.7){g.guide.copy(old.guide);g.v.copy(old.v)}
   this.g=g
   const zone=this.classify(g,p,hit,true)
+  if(zone===2){
+   // Clicking while hovering should not restart the duck under the palm.
+   if(old?.zone===2&&old.valid&&now<=old.until+.12)g.lead=min(.42,now-old.at+(old.lead||0))
+   if(hover)g.until=max(g.until,now+clamp(p.distanceTo(this.reach.pos)/31+1.15,1.46,2.83))
+  }
   this.setZone(g,zone)
   if(!hover){this.owner=id;this.tried++;this.lastTouch=now;this.sound('tap')}
   this.idleSince=now;return true
@@ -158,7 +179,7 @@ export class Play {
   }
   pr.x=clamp(pr.x,-26,30);pr.y=clamp(pr.y,-.36,46.8)
   g.target.copy(pr)
-  if(g.hover)g.until=this.time+1.46
+  if(g.hover)g.until=g.zone===2?max(g.until,this.time+1.46):this.time+1.46
  }
  end(id,cancel=false){
   if(this.owner!==id)return
@@ -176,6 +197,15 @@ export class Play {
   // Released taps never satisfy the deliberate cheek hold or minute counter.
   const travel=g.guide.distanceTo(this.reach.pos)
   g.until=tap?g.at+clamp(travel/31+1.02,1.34,2.96):this.time
+  // A short swipe outruns the speed-limited hand. Complete the pending
+  // reach, but leave ownership free and stop the minute clock immediately.
+  // Never coast into a different body part or after a cancel.
+  if(!cancel&&!tap&&g.valid&&g.zone===2&&this.time-g.step<1.26&&
+   g.target.x>this.a.body[3][0]&&g.target.x<this.a.body[0][0]-1.36&&
+   g.target.y>(this.a.back+this.a.belly)*.5+2.12&&g.target.y<this.a.back+3.75){
+   g.until=this.time+clamp(g.target.distanceTo(this.reach.pos)/31+.36,.21,1.63)
+   return
+  }
   if(!tap){g.v.set(0,0,0);g.target.copy(g.guide)}
  }
  cancel(){
@@ -259,6 +289,7 @@ export class Play {
    const close=smooth(26,3.6,d)
    const body=z===2||z===3||z===9||z===10
    goal=smooth(.047,body?.51:.62,age)*(body?.42+.58*close:.21+.79*close)
+   if(z===2)goal=smooth(.027,.36,age+(g.lead||0))*(.61+.39*close)
    s.aim.copy(g.guide)
    if(body){
     const height=clamp((g.guide.y-a.belly)/(a.back-a.belly))
@@ -345,8 +376,11 @@ export class Play {
   const view=this.camera,down=g&&active&&lowZone(g.zone)?g.zone===3?1:g.zone===5?.43:-.41:0
   view.down+=(down-view.down)*power(dt,.47)
   view.yaw+=((active?-.065*clamp(g.guide.x/22,-1,1)-(g.zone===5?.108:g.zone===4?.063:0):-.011*sin(now*.58)+.173*arch)-view.yaw)*power(dt,.59)
-  view.x+=((active?clamp(g.guide.x/19,-1,1)*2.1:-1.41*s.rub)-view.x)*power(dt,.54)
-  view.zoom+=((.027*goal+.082*s.rub+.027*s.stare+-.017*arch)-view.zoom)*power(dt,.59)
+  const [centre,room]=framing[k],narrow=compact(this.env)
+  const follow=active?clamp(g.guide.x/19,-1,1)*2.1:-1.41*s.rub
+  view.x+=(narrow*centre+follow*(1-.68*narrow)-view.x)*power(dt,.54)
+  const approach=.027*goal+.082*s.rub+.027*s.stare
+  view.zoom+=(approach*(1-.76*narrow)-.017*arch-narrow*room-view.zoom)*power(dt,.59)
   view.y+=((-.74*abs(view.down)-.36*arch+(k===0?1.24:-.44))-view.y)*power(dt,.68)
   this.env.poseCamera(view)
   placeCat(this.cat,k,s)

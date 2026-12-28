@@ -18,7 +18,7 @@ export function palate(cat){
  const count=toothBase+teeth.length*ring*levels
  const pos=new Float32Array(count*3),rgb=new Float32Array(count*3),meta=new Float32Array(count*3),idx=[]
  const geo=new T.BufferGeometry(),P=new T.BufferAttribute(pos,3),C=new T.BufferAttribute(rgb,3)
- const M=new T.BufferAttribute(meta,3)
+ const M=new T.BufferAttribute(meta,3),N=new T.BufferAttribute(new Float32Array(count*3),3)
  const sheet=(base,w,h,wrap=false)=>{
   for(let j=0;j<h-1;j++)for(let i=0;i<w-(wrap?0:1);i++){
    const a=base+j*w+i,b=base+j*w+(i+1)%w
@@ -29,15 +29,16 @@ export function palate(cat){
  sheet(tongueBase,across,along,true)
  for(let i=0;i<teeth.length;i++)sheet(toothBase+i*ring*levels,ring,levels,true)
  geo.setIndex(idx)
- for(const [name,attr] of [['position',P],['color',C],['mucosa',M]])geo.setAttribute(name,attr.setUsage(T.DynamicDrawUsage))
+ for(const [name,attr] of [['position',P],['color',C],['mucosa',M],['normal',N]])geo.setAttribute(name,attr.setUsage(T.DynamicDrawUsage))
  const mat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,toneMapped:false})
  // Use a local frame for fine papillae and a view-dependent moist highlight
  // for the lip margin, enamel and the curved tongue. The throat stays dark.
  mat.onBeforeCompile=s=>{
-  s.vertexShader='attribute vec3 mucosa; varying vec3 labial; varying vec3 tissue;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n labial=mvPosition.xyz; tissue=mucosa;')
-  s.fragmentShader='varying vec3 labial; varying vec3 tissue;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+  s.vertexShader='attribute vec3 mucosa; varying vec3 labial; varying vec3 tissue; varying vec3 tongueNormal;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n labial=mvPosition.xyz; tissue=mucosa; tongueNormal=normalMatrix*normal;')
+  s.fragmentShader='varying vec3 labial; varying vec3 tissue; varying vec3 tongueNormal;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec3 n=normalize(cross(dFdx(labial),dFdy(labial))+vec3(1e-12));
     vec3 e=normalize(-labial),l=normalize(vec3(-.61,.83,.93));
+    if(dot(tongueNormal,tongueNormal)>.01)n=normalize(tongueNormal)*sign(dot(e,tongueNormal));
     vec2 uv=tissue.xy;
     vec3 d=fract(floor(uv.xyx*vec3(53.,71.,31.))*vec3(.1031,.103,.0973));
     d+=dot(d,d.yzx+33.33);
@@ -111,36 +112,60 @@ export function palate(cat){
   }
   // The broad root rises into the throat, the centre bears on the
   // floor of the mouth, the very tip bends back after the nose lifts.
-  const reach=smooth(.58,2.59,gap)
-  const roll=curl*smooth(.94,3.07,gap)
+  const reach=smooth(.72,2.35,gap)
+  const roll=curl*smooth(1.17,3.07,gap)
+  const visible=smooth(1.31,2.88,gap)
+  // Carry the tongue along a constant-length arc. With a parabolic
+  // setback the centreline used to reverse before the surface could
+  // follow it, leaving a flat, folded end between the lower canines.
+  const turn=1.57*roll,speed=size*(4.06-1.28*(1-stretch))
   const centerline=v=>{
-   const bend=max(0,(v-.694)/.306),lift=1-cos(1.571*bend)
-   const depth=size*(3.3-4.31*v+1.38*bend*bend*roll+1.47*(1-stretch)*v)
-   const h=.122+.589*(1-smooth(.205,.651,v))+.055*bell((v-.363)*6.31)+.039*smooth(.738,1.09,v)+.188*roll*lift
-   return [B.y+h*gap,B.z-depth]
+   const t=max(0,v-.638),angle=t*turn/.362,arc=speed*t
+   const advance=angle>.0001?sin(angle)/angle:1
+   const rise=angle>.0001?(1-cos(angle))/angle:angle*.5
+   const h=.149+.562*(1-smooth(.205,.68,v))+.055*bell((v-.363)*6.31)+.022*smooth(.71,1.09,v)
+   return [B.y+h*gap+arc*rise,B.z-3.3*size+speed*v-arc*(1-advance)]
   }
   for(let j=0;j<along;j++){
-   const v=j/(along-1),t=smooth(.472,.856,v)
+   const f=j/(along-1),cap=max(0,(f-.62)/.38)
+   const v=f+.38*cap*cap*(1-cap),t=smooth(.472,.856,v)
    const [h0,z0]=centerline(v),p=centerline(v-.009),q=centerline(v+.009)
    const phi=Math.atan2(q[0]-p[0],q[1]-p[1])
-   const tip=sqrt(max(.00007,1-((max(0,v-.823))/.177)**2))
-   const width=R*wide*(.862+.192*bell((v-.37)*4.93)+.021*roll-.193*bell((v-.699)*6.9))*tip*reach
-   const r=min(.488,gap*.122)*reach*(.209+.783*(1-t)+.045*roll+.257*bell((v-.412)*5.66))*tip
-   const exposure=(.064+.924*smooth(.069,.754,v))*smooth(.96,2.68,gap)*(.39+.61*stretch)
+   const tip=sqrt(max(0,1-(max(0,(v-.728)/.272))**2))
+   const width=R*wide*(.84+.238*bell((v-.37)*4.93)+.012*roll-.065*bell((v-.691)*6.9))*tip*reach
+   const r=min(.488,gap*.122)*reach*(.312+.681*(1-t)+.038*roll+.257*bell((v-.412)*5.66))*tip
+   const exposure=(.064+.924*smooth(.069,.754,v))*smooth(.46,.99,visible)*(.39+.61*stretch)
    for(let i=0;i<across;i++){
     const theta=i*2*PI/across,ex=sin(theta),ey=cos(theta)
     const edge=abs(ex),topSide=smooth(-.42,.962,ey)
     const groove=bell((ex+.025*sin(v*9.17))*5.91)*(.47+.53*topSide)*(1-.41*t)
     const span=ex*width+asym*reach*sin(PI*v)*(.82+.73*roll)
-    const bulge=r*ey+(.19*edge**3-.134*groove+.152*ex*sin(PI*v))*tip*reach
+    const bulge=r*ey+(.128*edge**3-.129*groove+.115*ex*sin(PI*v))*tip*tip*reach
     const floor=min(gap*.205,1.04)*reach*(1-smooth(.487,.797,v))*min(0,ey)**2
-    const y=h0+bulge*cos(phi)+reach*tip*roll*t*(.155*ex*ex-.143*groove+.125*ex)-floor,z=z0-bulge*sin(phi)+reach*tip*(.117*ex-.145*edge**2+.024*cos(5*v))
-    const tinting=exposure*max(.09,1-.78*floor)*(.557+.542*topSide-.243*groove-.117*edge+.039*sin(ex*86+v*29))
+    const y=h0+bulge*cos(phi)+reach*tip*tip*roll*t*(.072*ex*ex-.057*groove+.059*ex)-floor,z=z0-bulge*sin(phi)+reach*tip*tip*(.076*ex-.092*edge**2+.024*cos(5*v))
+    const tinting=exposure*max(.09,1-.78*floor)*mix(.847,.505+.584*topSide-.243*groove-.117*edge+.039*sin(ex*86+v*29),tip)
     const ii=tongueBase+j*across+i
-    paint(ii,span,y,z,(.013+.655*tinting)*warm,.003+.239*tint*tinting,.007+.238*tinting)
-    M.setXYZ(ii,ex*(.58+.42*tip),v,exposure*(.51+.416*edge))
+    // The inner floor rises as the jaw closes. Return all tongue rows
+    // smoothly to the throat before that floor can clip the tip.
+    paint(ii,span*visible,mix(pharynxY-.26*gap,y,visible),mix(pharynxZ-.09,z,visible),(.013+.655*tinting)*warm,.003+.239*tint*tinting,.007+.238*tinting)
+    M.setXYZ(ii,ex*tip,v,exposure*(.43+.25*edge*tip))
    }
   }
+  // Centre differences around each closed ring keep highlights continuous
+  // through the curl. The last ring converges to one shared rounded pole.
+  const end=toothBase-across
+  for(let i=tongueBase;i<end;i++){
+   const k=(i-tongueBase)%across
+   const l=3*(k?i-1:i+across-1),r=3*(k===across-1?i+1-across:i+1)
+   const lo=3*max(i-across,tongueBase+k),hi=3*(i+across)
+   const x=pos[r]-pos[l],y=pos[r+1]-pos[l+1],z=pos[r+2]-pos[l+2]
+   const u=pos[hi]-pos[lo],v=pos[hi+1]-pos[lo+1],w=pos[hi+2]-pos[lo+2]
+   const a=v*z-w*y,b=w*x-u*z,c=u*y-v*x,len=max(.0000001,sqrt(a*a+b*b+c*c))
+   N.setXYZ(i,a/len,b/len,c/len)
+  }
+  const [h,z]=centerline(1),[h1,z1]=centerline(.999),len=max(.00001,sqrt((h-h1)**2+(z-z1)**2))
+  for(let i=end;i<toothBase;i++)N.setXYZ(i,0,(h-h1)/len,(z-z1)/len)
+  N.needsUpdate=true
   // Keep short enamel crowns partly inside the gingival margin. The
   // lower pair follows the backward arc of the mandible.
   for(let i=0;i<roots.length;i++){

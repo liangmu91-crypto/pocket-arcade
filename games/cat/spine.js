@@ -29,15 +29,29 @@ export function envelope(k,s,J){
  const towardHip=smooth(-8.8,12.1,mix(at,s.follow??at,.41))
  const power=upper*dodge,duck=power+rump
  const middle=4*towardHip*(1-towardHip)
- const shoulder=dip*(1-.62*towardHip+.046*middle)*power+1.21*rump
- const haunch=dip*(.29+.62*towardHip+.096*middle)*power+dip*1.04*rump
+ // Separate a dorsal reach from a push at the flank. Bend the mobile
+ // section between the two girdles before asking the legs to crouch.
+ const dorsal=back*dodge
+ const station=clamp((at-F)/span)
+ const range=4*station*(1-station)
+ const load=power-dorsal*range*.32
+ const shoulder=dip*(1-.62*towardHip+.046*middle)*load+1.21*rump
+ const haunch=dip*(.29+.62*towardHip+.096*middle)*load+dip*1.04*rump
+ const center=.29+.42*smooth(0,1,station)
+ const sag=[5.24,4.87,5.60,5.17][k]*dorsal*(.21+.79*range)
+ const bellyFollow=[.49,.47,.39,.33][k]
  const tuck=[1.82,1.71,1.96,2.04][k]
  const archLimit=[1.32,1.08,1.24,.94][k]
  function support(x,h){
   const t=clamp((x-F)/span),bridge=4*t*(1-t)
-  const bend=archLimit*bridge*(.59+.41*middle)*(1+1.12*(towardHip-.5)*(2*t-1))*power
+  const bend=archLimit*bridge*(.59+.41*middle)*(1+1.12*(towardHip-.5)*(2*t-1))*(power-dorsal)
+  // The palm draws a wide bowl, tangent to the supports at both ends.
+  // Broaden the bottom instead of pinching the rib cage into a V.
+  const radial=t<center?t/center:(1-t)/(1-center)
+  const arc=radial*(2-radial)
+  const valley=sag*arc*Math.sqrt(arc)*mix(bellyFollow,1,h)
   const gather=(1-h)*(.34+.66*bridge)*tuck*duck
-  return mix(shoulder,haunch,t)+bend*(.62+.38*h)-gather
+  return mix(shoulder,haunch,t)+bend*(.62+.38*h)+valley-gather
  }
  // Height profile, in cm. 0 is the linea alba, 1 the dorsal surface.
  // The ventral side shortens more than the back in an abdominal recoil.

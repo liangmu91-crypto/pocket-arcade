@@ -1,9 +1,9 @@
 (function () {
   window.ArcadeI18n.register('cat', {
-    titleZh: '偏不让你摸',
+    titleZh: '摸凹猫',
     titleEn: 'No Pets!',
     exact: {
-      '偏不让你摸': 'No Pets!',
+      '摸凹猫': 'No Pets!',
       '狸花': 'Tabby',
       '三花': 'Calico',
       '布偶': 'Ragdoll',

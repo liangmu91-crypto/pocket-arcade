@@ -1,5 +1,5 @@
 import * as T from './vendor/three/build/three.module.js'
-import {calicoBib} from './ruff.js'
+import {coatColour} from './ruff.js'
 import {V,seed,sin,cos,exp,hypot,abs,PI,min,max,clamp,smooth,mix} from './rig.js'
 // Fine coat fibres are rooted barycentrically in the skinned surface.
 // Comb directions are defined in bind space and deform with the skeleton.
@@ -9,7 +9,7 @@ export function groom(actor,k,quality=1){
  const {skinWeight,skinIndex}=g,M=actor.order.length
  const rand=seed(1951+k*2347),P=V(),N=V(),A=V(),B=V(),C=V(),axis=V(),guide=V()
  const curved=k===2,vertices=curved?5:3
- const full=Math.round([67000,62000,96100,69400][k]*quality)
+ const full=Math.round([67000,62000,104800,69400][k]*quality)
  const count=full+Math.round([3010,3030,3720,3550][k]*quality),allocate=(n,kind=Float32Array)=>new kind(count*vertices*n)
  const index=curved?new Uint32Array(count*9):null
  const roots=allocate(3),Ns=allocate(3),I=allocate(4,Uint8Array),W=allocate(4),UV=allocate(2),color=allocate(3,Uint8Array)
@@ -31,12 +31,16 @@ export function groom(actor,k,quality=1){
   if(abs(A.y-a.face[1]-mv)<3.34&&abs(A.x-a.face[0])<10.5)local+=area*lipMask(A.x-a.face[0],A.y-a.face[1],A.z-a.face[2])
   muzzleCDF[i/3]=local
   const f=coat[4*ids[i]],tail=coat[4*ids[i]+2]
-  total+=area*(.88+.4*f+.43*tail+(curved?.43*coat[4*ids[i]+1]:0))
+  const chest=curved?smooth(-11,-15,A.x)*smooth(16.2,21.5,A.y)*smooth(26.5,24,A.y):0
+  total+=area*(.88+.4*f+.43*tail+(curved?.71*coat[4*ids[i]+1]+1.65*chest:0))
   cdf[i/3]=total
  }
  const links=new Float32Array(M),used=new Int32Array(12)
  let j=0
  const tailGuides=a.tail.slice(1).map((p,i)=>V(...p).sub(V(...a.tail[i])).normalize())
+ // The two hocks sweep back at quite different angles. Measure the
+ // individual bind chains, then interpolate across the wrist and elbow.
+ const legAxes=curved?a.legs.map(chain=>chain.slice(1).map((p,i)=>V(...p).sub(V(...chain[i])).normalize())):null
  for(let step=0;step<count;step++){
   const detail=step>=full
   if(step===full)j=0
@@ -75,14 +79,37 @@ export function groom(actor,k,quality=1){
   const hind=limbs*smooth(1.49,6.4,x)
   const rear=smooth(-.67,.55,N.x)
   const fluff=loft?smooth(4.11,10.33,y)*smooth(23.83,14.15,y)*smooth(5.83,11.67,x)*(1-plume):0
-  const breeches=fluff*(.48+.52*rear)*(.91+.09*h1)
+  const breeches=fluff*(.48+.52*rear)*(.91+.09*h1)*smooth(4.8,11.6,y)
   const locks=limbs*(1-foot)*smooth(1.1,4.21,y)
-  const plush=baseLength*(1-.415*foot)+locks*(.136+.417*rear+.137*hind)+1.25*breeches
-  const length=loft?plush:baseLength
+  const limbId=(x>0?2:0)+(z>0?0:1)
+  const hock=loft?a.legs[limbId][2][1]:4
+  const stem=loft?smooth(2.14,hock+1.75,y)*smooth(21.5,14.3,y)*limbs:0
+  const fringeBack=stem*(.28+.72*rear)*smooth(3.5,10.2,y)
+  const sleeve=loft?limbs*smooth(1.65,4.82,y)*smooth(19.2,12.4,y):0
+  const tuft=loft?sin(x*2.06+z*1.39+y*.83+.5*sin(2.43*z-.64*y)):0
+  // A semi-long coat parts along the spine and hangs off the flanks.
+  // Neighbouring hairs share a comb and length wave, not just noise.
+  const sideFall=loft?smooth(1.47,6.4,abs(z))*smooth(-13,-5,x)*smooth(18.9,11.8,x)*(1-face)*(1-plume)*(1-leg):0
+  const fringe=loft?smooth(21,13.4,y)*smooth(5,10,y)*smooth(-13,-6,x)*smooth(15,7.4,x)*(1-leg):0
+  const fan=loft?smooth(-6,-14.2,x)*smooth(-3.16,-6.02,faceH)*smooth(10.1,17.45,y)*(1-.74*leg):0
+  const cheekFall=loft?framing*smooth(2.41,5.01,abs(faceU))*smooth(4.24,1.32,faceD)*smooth(-8.1,-4.1,faceH):0
+  const down=loft?smooth(10.6,16.8,y)*smooth(26.41,23.31,y)*smooth(-6.9,-14.8,x)*(1-.54*leg):0
+  const fanning=loft?smooth(-7.3,-11.5,x)*smooth(-12.18,-5.67,faceH)*smooth(1.22,-2.4,faceH)*smooth(2.54,5.73,abs(faceU)):0
+  const brow=loft?smooth(1.52,3.96,faceD)*smooth(-1,.83,faceH)*smooth(4.92,2.6,faceH):0
+  const earDown=loft?earCut*smooth(2.79,3.87,abs(faceU))*smooth(6.83,4.01,abs(faceU))*smooth(7.6,4.6,faceH)*smooth(-.74,.96,faceD):0
+  const cascade=loft?smooth(-11.2,-7.5,faceH)*smooth(-3.97,-5.88,faceH)*smooth(-9.2,-14.6,x)*smooth(7.16,3.89,abs(faceU)):0
+  const tangles=loft?sin(.88*x+.53*z+.69*y+.83*sin(1.24*z+.4*y)):0
+  const flow=loft?sin(x*2.15+y*.78+z*1.45+.64*sin(x*.86-y*.36)):0
+  const tip=loft?plume*smooth(26.41,33.1,x):0
+  const legHair=.22*foot*smooth(.17,1.64,y)+sleeve*(.365+.21*rear)+stem*(.27+.09*hind)+fringeBack*(.78+.13*hind)
+  const plush=baseLength*(1-.24*foot-.25*plume-.083*bib)+legHair*(1+.22*tuft)+.86*breeches+
+   .83*sideFall+.98*fringe+.37*fan+.31*cheekFall+plume*(.56+.42*tip)+1.53*down+1.94*fanning+1.72*earDown
+  const length=loft?(plush*(1+.13*tangles*max(down,sideFall,fanning,stem))+1.79*cascade)*(1-.69*brow):baseLength
   const lip=detail?lipMask(x-a.face[0],faceH,z-a.face[2]):0
   const fineLength=detail?(loft?.235:.159)*lip*(.58+.66*rand())*mix(1.226,.63,smooth(-.83,.13,faceH-mv)):0
   const muzzleShort=smooth(-3.91,-1.34,faceD-md)*smooth(4.48,2.44,abs(faceU-mu))*smooth(1.28,.19,faceH-mv)*smooth(-3.56,-1.38,faceH-mv)
-  const len=detail?fineLength:length*(.54+.59*rand()+.157*h1+.206*(rand()**8))*(1-(loft?.71:.36)*earCut)*(1-.87*muzzle)*(1-.81*muzzleShort)
+  const variety=detail?0:loft?.695+.333*rand()+.058*h1+.097*flow+.169*(rand()**9):.54+.59*rand()+.157*h1+.206*(rand()**8)
+  const len=detail?fineLength:length*variety*(1-(loft?.71:.36)*earCut+.44*earDown)*(1-.87*muzzle)*(1-.81*muzzleShort)
   const back=smooth(a.back-6,a.back,y)
   guide.set(.8*(1-leg),mix(-.93,-.24,back)-leg*.46,.09*h1)
   if(face>.03){
@@ -99,27 +126,37 @@ export function groom(actor,k,quality=1){
     if(f<d){d=f;j=u}
    }
    guide.lerp(tailGuides[j],plume)
-   if(loft)guide.y-=.31*plume
+   if(loft)guide.y-=(.28-.19*tip)*plume
   }
   if(limbs+fluff>.001){
    // Hairs on the toes lie over the paw instead of radiating vertically.
-   const legGuide=B.set(.26+.22*rear+.125*h1,-1.09,.069*z+.095*h2)
-   legGuide.lerp(A.set(-.97,-.22,.071*z),foot)
-   guide.lerp(legGuide,clamp(max(limbs*.94,.85*fluff)))
+   const axis=legAxes[limbId]
+   const legGuide=B.copy(axis[2]).lerp(axis[1],smooth(hock-1.86,hock+2.81,y))
+   legGuide.lerp(axis[0],smooth(a.legs[limbId][1][1]-2.61,17.41,y))
+   legGuide.x+=.16+.29*rear+.14*tuft
+   legGuide.y-=.13
+   legGuide.z+=.033*z+.127*h2+.082*tuft
+   legGuide.lerp(axis[3],foot)
+   guide.lerp(legGuide,clamp(max(limbs*.98,.79*fluff)))
   }
   if(collar>.001)guide.lerp(B.set(.88+.09*h2,-.69+.14*h1,.11*z+.19*h2),collar)
-  if(bib+throat>.001)guide.lerp(B.set(.461+.24*h1,-1.04,.078*z+.14*h2),max(bib,throat))
-  if(mane>.001)guide.lerp(B.set(-.13*cy+faceU*.26*sy,-.76,.02*sy+.248*faceU*cy),mane)
+  if(sideFall+fringe>.001)guide.lerp(B.set(.68+.21*flow,-1.08,.045*z+.09*h2),max(sideFall,fringe))
+  if(bib+throat+fan>.001)guide.lerp(B.set(.19+.41*smooth(-17,-8,x)+.12*flow,-1.14,.106*z+.07*h2),max(bib,throat,fan))
+  if(mane+cheekFall>.001)guide.lerp(B.set(.46*cy+faceU*.185*sy,-1.04+.36*cheekFall,-.46*sy+.176*faceU*cy),max(mane,cheekFall))
+  if(down>.01)guide.lerp(B.set(.12+.18*flow,-1.12,.079*z+.1*h1),down)
+  if(fanning>.01)guide.lerp(B.set(.48*cy+faceU*.117*sy,-1.07,-.48*sy+.125*faceU*cy),fanning)
+  if(earDown>.02)guide.lerp(B.set(-cy-.24*faceU*sy,.79+.53*h1,sy-.24*faceU*cy),min(1,earDown*1.88))
   if(detail){
    const side=clamp((faceU-mu)*.83,-1,1)
    const upslope=smooth(-.23,.38,faceH-mv)
    guide.set(.73*side*sy+.29*cy,-.84+upslope*.63,.73*side*cy-.29*sy)
   }
-  const frizz=(loft?.105:.117)
-  guide.x+=h1*.142+frizz*(2*rand()-1);guide.y+=frizz*(2*rand()-1)
-  guide.z+=h2*.23+frizz*(2*rand()-1)
+  const frizz=(loft?.061:.117)
+  guide.x+=h1*(loft?.066:.142)+frizz*(2*rand()-1);guide.y+=frizz*(2*rand()-1)
+  guide.z+=h2*(loft?.097:.23)+frizz*(2*rand()-1)
   guide.addScaledVector(N,-N.dot(guide)).normalize()
-  guide.addScaledVector(N,(loft?.53-.103*bib+.29*mane:.36)+.194*h2+.328*rand()).normalize()
+  const lift=loft?.334+.237*down+.152*fanning+.092*plume-.135*tip+.128*flow+.104*sleeve+.187*rand():.36+.194*h2+.328*rand()
+  guide.addScaledVector(N,lift).normalize()
   if(detail){
    // Hairs at the symphysis must exit the moving chin, even when it
    // pitches down. Keep the fine hairs above the lip swept sideways.
@@ -129,13 +166,26 @@ export function groom(actor,k,quality=1){
    guide.lerp(B.set(side*sy-front*cy,-.224-.61*aft+.127*h2,side*cy+front*sy),below*.854).normalize()
   }
   if(loft&&limbs+fluff>.001){
-   guide.y-=.26*locks+.27*breeches
-   guide.x-=.39*foot
+   guide.y-=.143*locks+.18*breeches
+   guide.x-=.27*foot
    guide.normalize()
   }
   if(loft&&max(mane,bib,throat)>.04){
    guide.y-=.18*mane+.27*bib+.31*throat
    guide.normalize()
+  }
+  if(!detail&&max(down,fanning)>.001){
+   // A long ruff falls past the breastbone. Force the free end past
+   // steep normals that would otherwise fan out as a horizontal shelf.
+   const c=max(down,fanning),flank=clamp((z-.97)*.17,-1,1)
+   const cross=clamp(faceU*.23,-1,1)*fanning
+   const dir=B.set(-.26+.59*cross+.165*flow,-1.22,.36*flank+.41*cross+.098*h2).normalize()
+   guide.lerp(dir,.84*c).normalize()
+  }
+  if(!detail&&cascade>.001){
+   const dir=B.set(-.96*cy+.056*faceU*sy+.09*flow,-1.09,1.39*sy+.11*faceU*cy+.11*tangles).normalize()
+   guide.lerp(dir,cascade).normalize()
+   guide.addScaledVector(N,max(0,.19-N.dot(guide))*cascade).normalize()
   }
   // Skin each strand as a unit so bent wrist and ear seams cannot comb
   // a triangle into a long spike.
@@ -156,9 +206,10 @@ export function groom(actor,k,quality=1){
    for(let t=i+1;t<active;t++)if(links[used[t]]>links[used[l]])l=t
    const tmp=used[i];used[i]=used[l];used[l]=tmp;sum+=links[used[i]]
   }
-  const tone=.784+.219*rand()+.101*h1-.062*h2
-  const width=detail?.023*(.46+.77*rand())*lip:.052*(.43+.73*rand())*cut*(1-.89*muzzle)*(1-.61*chin)*(1-.76*muzzleShort)
+  const tone=loft?.836+.169*rand()+.049*h1-.037*h2+.042*flow+sleeve*(.065*tuft-.052):.784+.219*rand()+.101*h1-.062*h2
+  const width=detail?.023*(.46+.77*rand())*lip:.052*(.43+.73*rand())*max(cut,earDown,cascade)*(1-.89*muzzle)*(1-.61*chin*(1-cascade))*(1-.76*muzzleShort)
   const crest=smooth(a.back-11.86,a.back-2.5,y)*smooth(-17,-6,x)*smooth(19,10.2,x)*(1-plume)*.62+plume*1.04
+  const pale=loft?(1-smooth(.01,.36,face))*(1-smooth(.01,.35,plume)):0
   if(index)index.set([first,first+1,first+2,first+1,first+3,first+2,first+2,first+3,first+4],step*9)
   for(let l=0;l<vertices;l++){
    const i=first+l
@@ -169,11 +220,14 @@ export function groom(actor,k,quality=1){
    Ns[3*i]=N.x;Ns[3*i+1]=N.y;Ns[3*i+2]=N.z
    UV[2*i]=field(uv,2,0);UV[2*i+1]=field(uv,2,1)
    for(let h=0;h<3;h++)color[3*i+h]=min(255,field(oc,3,h)*(1+.137*t)*(tone+.078*mane+.16*throat))
-   hair[i*4]=len*guide.x;hair[i*4+1]=len*guide.y;hair[i*4+2]=len*guide.z;hair[i*4+3]=t
+   // The base lifts out of the coat. Gravity bends the free end,
+   // especially under the breast, on the trousers and beneath the tail.
+   const bend=loft?(.5-t)*flow*.147*min(1,len*.59):0
+   hair[i*4]=len*(guide.x+bend);hair[i*4+1]=len*(guide.y-(.13*plume+.16*fan+.16*sideFall+.09*breeches)*t);hair[i*4+2]=len*(guide.z+bend*.65);hair[i*4+3]=t
    size[2*i]=t===1?0:(l%2?width:-width)*(1-t*.59)
    size[2*i+1]=crest*(.72+.28*h1)
-   silk[2*i]=loft?clamp(max(.81*framing,.46*bib,.34*limbs,.39*breeches,.21*plume,.15))*(.66+.34*t):0
-   silk[2*i+1]=loft?min(1,.18*bib+.51*mane+.38*throat+.078*locks+.12*breeches)*t:0
+   silk[2*i]=loft?clamp(max(.61*framing,.49*fan,.26*limbs+.084*hind,.32*breeches,.16*plume,.115))*(.66+.34*t):0
+   silk[2*i+1]=loft?min(1,.23*fan+.29*mane+.27*throat+.155*locks+.078*foot+.16*breeches+.21*fringe+.088*pale+.26*down+.51*fanning+earDown*.86+.35*chin)*t:0
   }
   for(let i=0;i<active;i++)links[used[i]]=0
  }
@@ -207,8 +261,18 @@ export function groom(actor,k,quality=1){
     outgoingLight=mix(outgoingLight,transmission,fibreSilk.x);
     outgoingLight=mix(outgoingLight,vec3(.731,.714,.687),fibreSilk.y*.604);
     #include <opaque_fragment>`)
+  if(curved){
+   // UV islands have dark padding. Don't pull a whole black guard hair
+   // out of a single padded texel on this cat's pale back or trousers.
+   s.vertexShader='varying float paleRoot;\n'+s.vertexShader.replace('#include <project_vertex>',`
+    paleRoot=smoothstep(-13.,-8.,position.x)*(1.-smoothstep(14.6,19.8,position.x)*smoothstep(22.,28.,position.y));
+    #include <project_vertex>`)
+   s.fragmentShader='varying float paleRoot;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    diffuseColor.rgb=max(diffuseColor.rgb,vec3(.155,.134,.13)*paleRoot);`)
+  }
  }
- calicoBib(material,k,a)
+ coatColour(material,k,a)
  const mesh=new T.SkinnedMesh(geometry,material)
  mesh.bind(actor.skeleton,new T.Matrix4());mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.castShadow=false
  actor.mesh.add(mesh)

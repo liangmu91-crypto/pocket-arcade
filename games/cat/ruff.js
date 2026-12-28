@@ -57,7 +57,8 @@ export function gatherRuff(actor,k,amount,duel){
 // The far cheek's dark marking used to continue into the calico's white
 // bib as a grey seam. Evaluate the transition in the same bind space on
 // the skin and on each fibre, independent of viewpoint or head rotation.
-export function calicoBib(material,k,a){
+export function coatColour(material,k,a){
+ if(k===2)return bicolour(material,a)
  if(k!==1)return
  const compile=material.onBeforeCompile,key=material.customProgramCacheKey()
  material.customProgramCacheKey=()=>key+'-calico-bib'
@@ -78,5 +79,41 @@ export function calicoBib(material,k,a){
     #include <map_fragment>
     vec3 bib=mix(vec3(.642,.623,.607),diffuseColor.rgb,.15);
     diffuseColor.rgb=mix(diffuseColor.rgb,max(diffuseColor.rgb,bib),whiteBib*.975);`)
+ }
+}
+
+// Use the same head-space markings on the moving skin and on the hair
+// roots. The flank is warm grey, the lower cheeks open into a white bib.
+function bicolour(material,a){
+ const compile=material.onBeforeCompile,key=material.customProgramCacheKey()
+ material.customProgramCacheKey=()=>key+'-bicolour'
+ material.onBeforeCompile=(s,renderer)=>{
+  compile(s,renderer)
+  const v=a.face.map(x=>x.toFixed(5)).join(',')
+  const sn=Math.sin(a.yaw).toFixed(6),cs=Math.cos(a.yaw).toFixed(6)
+  const field='varying vec4 marking;\n'
+  s.vertexShader=field+s.vertexShader.replace('#include <project_vertex>',`
+    vec3 root=position-vec3(${v});
+    float u=dot(root.xz,vec2(${sn},${cs}));
+    float h=root.y;
+    float d=dot(root.xz,vec2(-${cs},${sn}));
+    float edge=abs(u)+.117*sin(9.*u+2.4*h);
+    float jaw=smoothstep(1.92,3.97,edge)*(1.-smoothstep(3.1,5.8,d));
+    float collar=smoothstep(1.07,4.77,-h)*jaw*(1.-smoothstep(-15.5,-8.7,position.x));
+    float trailing=smoothstep(3.9,7.03,edge)*smoothstep(-4.5,-1.1,d)*(1.-smoothstep(0.2,3.,h));
+    float faceArea=smoothstep(.4,3.02,d)*(1.-smoothstep(4.56,6.76,edge));
+    float arrow=1.-smoothstep(1.24,1.73,edge+.41*h-.39*max(0.,-h));
+    float blaze=faceArea*arrow*smoothstep(-2.28,-1.76,h)*(1.-smoothstep(2.86,3.6,h));
+    float ear=smoothstep(2.68,4.7,h)*smoothstep(2.46,3.74,edge);
+    float stocking=smoothstep(2.6,7.7,abs(position.x))*(1.-smoothstep(7.1,17.4,position.y));
+    marking=vec4(max(collar,.63*trailing),blaze,ear,stocking);
+    #include <project_vertex>`)
+  s.fragmentShader=field+s.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec3 milk=vec3(.635,.619,.591);
+   float pale=max(max(marking.x,.67*marking.y),marking.w*.416);
+   diffuseColor.rgb=mix(diffuseColor.rgb,max(diffuseColor.rgb,milk*.83+.17*diffuseColor.rgb),pale);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.061,.058)+.34*diffuseColor.rgb,marking.z*.59);
+  `)
  }
 }

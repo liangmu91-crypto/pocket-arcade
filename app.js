@@ -84,7 +84,7 @@
       cover: './covers/cat.webp',
       wideCard: true,
       wideStage: true,
-      title: { zh: '偏不让你摸', en: 'No Pets!' },
+      title: { zh: '摸凹猫', en: 'No Pets!' },
       genre: { zh: '3D 撸猫互动', en: '3D Cat Tease' },
       hook: {
         zh: '四只脾气各异的 3D 小猫，躲手、抢毛线球、换猫对峙，还能触发脊背龙形态。',

@@ -166,10 +166,11 @@ export function encounter(env,g,old,next,key){
   const width=env.w/env.unit
   const wide=clamp(128/width,.96,2.13)
   const x=mix(-28.1,5.3,l)
-  const view={x:mix(mix(initial.x,x,widen),0,close),
-   y:mix(mix(initial.y,-1.21,widen),to===0?1.24:-.44,close),
+  const landing=g.restingView(to)
+  const view={x:mix(mix(initial.x,x,widen),landing.x,close),
+   y:mix(mix(initial.y,-1.21,widen),landing.y,close),
    down:mix(mix(initial.down,.54,widen),0,close),
-   yaw:mix(mix(initial.yaw,.336,widen),0,close),zoom:mix(mix(initial.zoom,1-wide,widen),0,close)}
+   yaw:mix(mix(initial.yaw,.336,widen),0,close),zoom:mix(mix(initial.zoom,1-wide,widen),landing.zoom,close)}
   Object.assign(g.camera,view)
   env.poseCamera(view)
   g.ball.copy(stay).lerp(arriving,smooth(4.86,6.49,t))

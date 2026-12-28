@@ -32,6 +32,16 @@ const moods=[
  {period:4.32,shy:.94,pace:.81,look:.39,weight:.61,arch:1.07,ears:.23,tilt:.128},
  {period:3.91,shy:.94,pace:.89,look:.31,weight:.65,arch:.94,ears:.18,tilt:.086}
 ]
+// Each row is an independently fitted carpal pose for a near or far
+// forepaw. Coordinates describe the pad travel, not a mesh translation.
+const tuckPaws=[
+ null,
+ [{back:1.19,up:6.55,side:-1.53,arm:.94,wrist:.119,pad:.656},
+  {back:1.72,up:6.24,side:-.34,arm:.85,wrist:.187,pad:.721}],
+ [{back:1.34,up:7.26,side:-1.53,arm:.94,wrist:.314,pad:.822},
+  {back:2.21,up:6.83,side:-.34,arm:.85,wrist:.187,pad:.721}],
+ [null,{back:1.46,up:5.96,side:-.88,arm:.57,wrist:.119,pad:.58}]
+]
 export function blank(){
  return {w:new Float32Array(11),foot:[0,0,0,0],time:0,near:0,stare:0,reach:0,grab:0,swat:0,
   rub:0,arch:0,guard:0,bristle:0,fold:0,cry:0,idle:1,speed:0,vx:0,focus:V(-8,22,46),aim:V(-1,29,5),toy:V(-22,2.9,12)}
@@ -149,7 +159,7 @@ export function placeCat(actor,k,s){
  const interactive=smooth(0,.85,near),target=watch>.21?s.toy:s.focus
  const dx=target.x-pos.x,dz=max(6,target.z-pos.z),dy=target.y-pos.y
  const toObject=clamp(Math.atan2(dz,-dx),.21,1.72)
- const neutral=[1.157,1.149,1.238,1.147][k]
+ const neutral=[1.157,1.149,1.365,1.147][k]
  const natural=neutral+.091*sin(T*.72)+still*.116*sin(T*.477+1.69*k)+.17*peer-.246*sniff+.145*tilt-.034*crouch-[.31,.344,.32,.374][k]*rest.sway-.298*settle+.184*shake-.302*leanIn
  const glance=(adjust+.81*rump)*smooth(-6.7,10.2,s.follow??s.aim.x)
  const attention=[.36,.51,.39,.31][k]*glance
@@ -157,6 +167,11 @@ export function placeCat(actor,k,s){
  let pitch=mix(clamp(.028+.033*sin(T*1.32)+.09*peer-.245*sniff+[.404,.369,.398,.427][k]*rest.lift-.079*rest.inhale-.07*rest.sigh-.25*leanIn+
    .23*interactive*Math.tanh(dy/15)-.17*ear-.067*front-.289*watch+.098*cheek+.066*D-.14*rub-.135*crouchFore-.039*adjust-.044*glance-.077*draw,-.54,.286+.239*rest.lift),-.051+.048*sin(4.17*jitter)+.064*s.cry,alert)
  let roll=mix(sin(T*.85)*.035+still*[0,-.046,.063,-.023][k]+(tilt+.77*cheek)*f.tilt-.17*rub+.052*stepSide-.021*watch+.051*sin(T*4.2)*D+.097*shake-.08*settle+rest.sway*[.038,-.052,.027,-.069][k]+.063*rest.sigh+.021*s.vx+.02*adjust-.087*glance-.077*draw,-.049+.042*sin(jitter*2.9+.4*k),alert)
+ if(k===2&&!track){
+  const upright=still*(1-alert)*(1-rest.gape)
+  pitch+=.046*upright
+  roll-=.042*upright
+ }
  if(track){
   const f=track.follow
   yaw=mix(yaw,track.aim,f)
@@ -213,22 +228,22 @@ export function placeCat(actor,k,s){
   // knuckles and claws from the same chain, including the landing.
   // Each white forefoot comes up under its own shoulder, with the
   // scapula yielding before the pads and the toes curling last.
-  const gather=isFore&&(k===1||k===2)
+  const gather=isFore&&tuckPaws[k]?.[l]
   const drawBack=smooth(.14,.97,phase),loose=smooth(.26,1,phase)
   const liftArm=gather?smooth(.16,.98,phase):lift
   if(gather){
-   base.x-=(l?.85:.94)*weight
+   base.x-=gather.arm*weight
    base.y-=.4*weight
    base.z-=sign*.37*weight
   }
-  const bend=(gather?(l?.187:k===1?.255:.314)*loose:lift*(l===1?.95:1)*(isFore?[.427,.86,.81,.398][k]:.36))-.26*strikeHere
+  const bend=(gather?gather.wrist*loose:lift*(l===1?.95:1)*(isFore?[.427,.86,.81,.398][k]:.36))-.26*strikeHere
   const flex=Q(sign*-.18*lift,sign*-.13*lift,bend-(isFore?(a.pectoral?.09:.212):.14)*load)
   const sole=J[pad].bind.clone()
   const stagger=(a.shape?.058:.42)*sign*(isFore?1.35:1.84)
   if(gather){
-   sole.x+=stagger+(l?(k===1?1.72:2.21):(k===1?1.12:1.34))*drawBack-.36*sin(PI*liftArm)
-   sole.y+=liftArm*(l?(k===1?6.24:6.83):(k===1?6.77:7.26))
-   sole.z+=(l?-.34:-1.53)*liftArm+sign*weight*.37
+   sole.x+=stagger+gather.back*drawBack-.36*sin(PI*liftArm)
+   sole.y+=liftArm*gather.up
+   sole.z+=gather.side*liftArm+sign*weight*.37
   }else{
    sole.x+=stagger+lift*(l===1?[-1.44,-1.51,-2.81,-.96][k]:isFore?[.56,-1,.49,.33][k]:-3.39)
    sole.y+=lift*(l===1?[6.4,7.41,7.53,6.32][k]:isFore?[7.15,7.89,8.6,6.72][k]:6.88)
@@ -250,7 +265,7 @@ export function placeCat(actor,k,s){
   const pole=V(isFore?1:-1,.01,sign*((isFore?.17:.127)+.049*load))
   plant(actor,id,base,distal,pole)
   actor.set(ankle,distal,flex)
-  const footQ=Q(-.11*sign*lift,.074*sign*lift,(gather?(l?.721:.822)*loose:(isFore?l===1?.72:.62:.16)*lift)+strikeHere*.12)
+  const footQ=Q(-.11*sign*lift,.074*sign*lift,(gather?gather.pad*loose:(isFore?l===1?.72:.62:.16)*lift)+strikeHere*.12)
   if(paw)footQ.premultiply(Q(0,paw.az,paw.fold*(isFore?.47:.314)))
   actor.set(pad,sole,footQ)
   actor.child(toe,Q(0,0,.29*raised+(paw?.fold||0)*.17))
@@ -267,7 +282,11 @@ export function placeCat(actor,k,s){
   const arc=sin(T*1.14-2.6*u)*(.077+u*.183)+.34*tipWave+
     (k===0?-.71:k===1?-.89:k===2?-.73:1.26)*flick+(k===0?-.27:k===1?.39:k===2?.226:1.1)*D
   const rise=[-.041,.082,-.051,.051][k]+.078*peer+.11*draw-.169*adjust+.089*s.vx
-  const q=Q(az*.65,az*.62+(track?track.rock*.085+track.bend*u*.68:0),arc+rise)
+  // Open the Ragdoll's tight hook into a long plume. The base moves
+  // first, the last third follows it; guardTail still owns the arch.
+  const plume=k===2?(1-.62*flick):0
+  const unfurl=plume*(.045+.26*smooth(.18,.61,u)+.46*smooth(.51,.95,u))
+  const q=Q(az*(.65-.21*plume),az*(.62-.21*plume)+.18*plume*u+(track?track.rock*.085+track.bend*u*.68:0),arc+rise+unfurl)
   actor.set(name,p,guardTail(a,j,max(D,s.bristle*.86),jitter,q))
  }
  if(track){
