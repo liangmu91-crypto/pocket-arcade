@@ -92,8 +92,8 @@ const shading=`
    vec2 q=(localFace.xy-socket.xy)/socket.zw;
    // Ragdoll: soften the inner canthus and round the open lid. Sample
    // the same atlas as before so the natural reflections follow the gaze.
-   q.y+=longhair*(.109*q.x*side-.051*q.y);
-   q.x*=1.-.045*longhair;
+   q.y+=longhair*(.095*q.x*side-.085*q.y);
+   q.x*=1.-.08*longhair;
    float d=length(q);
    if(d>2.12||localFace.z<2.28)return coat;
    float X=q.x*side;
@@ -112,7 +112,8 @@ const shading=`
    disc*=vec2(1.-roll*(.24*(eyeAim.z-.44)+.28*excited),1.-roll*.035*excited);
    vec2 openCoord=socket.xy+socket.zw*disc;
    vec3 wet=texture2D(faceAtlas,cell+vec2(.25)+openCoord*vec2(.029017857,-.029017857)).rgb;
-   wet*=mix(vec3(1.),vec3(.72,.94,1.13),longhair*roll*fall(wet.b,.68,.96));
+   float irisBlue=longhair*roll*smoothstep(.025,.11,wet.b)*fall(min(wet.r,wet.g),.56,.86);
+   wet=mix(wet,wet*vec3(.76,1.06,1.34)+vec3(.0,.022,.056),irisBlue*.88);
    // The catchlight in the measured iris stays soft, without a second
    // specular spot being applied by the rough fur material.
    float margin=min(top-Y,Y-bottom);
@@ -120,7 +121,7 @@ const shading=`
    float slide=Y>seam?top-seam:bottom-seam;
    float carry=slide*socket.w*fall(along,.77,1.67);
    vec2 lidCoord=localFace.xy-vec2(0.,carry);
-   lidCoord.y+=longhair*socket.w*.109*X;
+   lidCoord.y+=longhair*socket.w*.095*X;
    vec3 lid=texture2D(lidAtlas,cell+vec2(.25)+lidCoord*vec2(.043526786,-.087053571)).rgb;
    float occ=fall(margin,-.063,.045)*smoothstep(.018,.204,tension);
    float hood=mix(fall(along,.981,1.34),fall(along,1.18,1.83),tension);
@@ -144,29 +145,29 @@ const shading=`
    float lock=furPoint.x+.35*furPoint.z+.14*along+.07*sin(along*1.41+furPoint.x);
    float tufts=grain(floor(vec2(lock*32.,along*1.67)));
    float fine=grain(floor(vec2((lock+.041*along)*64.,along*7.3)));
-   base=mix(base,vec3(.69,.736,.75)*(.86+.17*tufts+.103*fine),.84*bib);
-   lidArea=max(lidArea,.77*bib);
+   base=mix(base,vec3(.74,.76,.775)*(.86+.17*tufts+.103*fine),.84*bib);
+   lidArea=max(lidArea,.38*bib);
   }
   if(portraitWeight>.001&&localFace.z>-1.65&&abs(localFace.x)<8.2&&abs(localFace.y)<8.3){
     vec2 p=localFace.xy;
     vec2 uv=cell+vec2(.25)+p*vec2(.029017857,-.029017857);
     vec3 coat=texture2D(faceAtlas,uv).rgb;
     if(longhair>.5){
-     float bridge=1.45-.414*p.y+.41*max(0.,-p.y);
-     float edge=abs(p.x)+.056*sin(29.*p.x+12.*p.y)+.045*sin(18.*p.x-16.*p.y);
-     float blaze=fall(edge,bridge-.22,bridge+.19)*smoothstep(-2.46,-1.73,p.y)*fall(p.y,2.8,3.52);
-     coat=mix(coat,vec3(.669,.638,.609)+.22*coat,blaze*.72);
-     float pink=fall(length((localFace-noseCentre)*vec3(1.,1.4,1.)),.38,.93);
-     coat*=mix(vec3(1.),vec3(1.085,.874,.876),pink);
+     float bridge=1.52-.40*p.y+.44*max(0.,-p.y);
+     float edge=abs(p.x)+.048*sin(26.*p.x+11.*p.y)+.038*sin(17.*p.x-15.*p.y);
+     float blaze=fall(edge,bridge-.20,bridge+.22)*smoothstep(-3.0,-1.8,p.y)*fall(p.y,2.85,3.6);
+     coat=mix(coat,vec3(.75,.755,.765)+.18*coat,blaze*.82);
+     float pink=fall(length((localFace-noseCentre)*vec3(1.,1.35,1.)),.35,.90);
+     coat=mix(coat,coat*vec3(1.12,.86,.88)+vec3(.08,.01,.02),pink*.85);
     }
     float ear=smoothstep(2.6,4.24,p.y)*smoothstep(2.6,4.56,abs(p.x));
     float front=smoothstep(mix(.43,-1.55,ear),mix(3.41,1.54,ear),localFace.z);
     float margin=fall(abs(p.x),temple.x,temple.y)*smoothstep(-6.65,-3.26,p.y)*fall(p.y,5.19+1.53*ear,7.48+ear);
     float reveal=portraitWeight*front*margin;
     base=mix(original,coat*mix(.934,1.,fitted),reveal);
-    float white=longhair*fall(abs(p.x),.94,4.73)*fall(p.y,-5.56,-3.12)*front;
-    base=mix(base,base*.57+vec3(.237,.224,.222),white*.72);
-    lidArea=max(lidArea,white*.24);
+    float white=longhair*fall(abs(p.x),1.3,4.9)*fall(p.y,-5.8,-2.8)*front;
+    base=mix(base,base*.34+vec3(.49,.495,.505),white*.82);
+    lidArea=max(lidArea,white*.14);
     if(fitted>.5)lidArea=max(lidArea,.25*reveal*fall(p.y,1.71,4.26));
   }
   if(localFace.z>1.8&&abs(localFace.y)<2.4){
@@ -271,7 +272,7 @@ export function expression(cat,k,photo,lid){
  const U={longhair:k===2?1:0,lidAtlas:lidTex,faceAtlas:map,cell:new T.Vector2((k%2)*.5,Math.floor(k/2)*.5),eyeL:new T.Vector4(left[0],left[1],left[3],left[4]),eyeR:new T.Vector4(right[0],right[1],right[3],right[4]),
   skinL:new T.Color(coatLid[k][0]),skinR:new T.Color(coatLid[k][1]),irisTint:new T.Color(a.eyeHue||colour[k]),
   eyeAim:V(0,0,.36),eyelids:V(),noseCentre:V(...a.nose),jawCentre:V(...a.mouth),toMouth:new T.Matrix4(),excited:0,muzzleStretch:0,
-  fitted:k>0?1:0,opening:[.995,1.01,1.05,.99][k],portraitWeight:[.14,.97,.98,.96][k],temple:new T.Vector2(...[[4.4,6.2],[3.68,5.82],[4.63,7.21],[4.72,7.18]][k]),handPoint:V(108,110,106),faceOrigin:V(...a.face),faceXZ:V(sin(a.yaw),0,cos(a.yaw))}
+  fitted:k>0?1:0,opening:[.995,1.01,1.07,.99][k],portraitWeight:[.14,.97,.98,.96][k],temple:new T.Vector2(...[[4.4,6.2],[3.68,5.82],[4.63,7.21],[4.72,7.18]][k]),handPoint:V(108,110,106),faceOrigin:V(...a.face),faceXZ:V(sin(a.yaw),0,cos(a.yaw))}
  const uniforms={}
  for(let key in U)uniforms[key]={value:U[key]}
  const mat=cat.material

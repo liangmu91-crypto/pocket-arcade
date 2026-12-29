@@ -8,7 +8,7 @@ import {overlay} from './hud.js'
 import {encounter} from './encounter.js'
 import {yarnBall} from './wool.js'
 
-const roster=['lihua','calico','ragdoll','ginger'],firstCat=3
+const roster=['lihua','calico','ragdoll','ginger'],firstCat=0
 export async function session(canvas,io){
  const signal=io.status||(()=>{})
  signal(.1)

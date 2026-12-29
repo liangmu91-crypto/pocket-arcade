@@ -91,29 +91,40 @@ function bicolour(material,a){
   compile(s,renderer)
   const v=a.face.map(x=>x.toFixed(5)).join(',')
   const sn=Math.sin(a.yaw).toFixed(6),cs=Math.cos(a.yaw).toFixed(6)
-  const field='varying vec4 marking;\n'
+  const field='varying vec4 marking;varying vec2 coatZone;\n'
   s.vertexShader=field+s.vertexShader.replace('#include <project_vertex>',`
     vec3 root=position-vec3(${v});
     float u=dot(root.xz,vec2(${sn},${cs}));
     float h=root.y;
     float d=dot(root.xz,vec2(-${cs},${sn}));
-    float edge=abs(u)+.117*sin(9.*u+2.4*h);
-    float jaw=smoothstep(1.92,3.97,edge)*(1.-smoothstep(3.1,5.8,d));
-    float collar=smoothstep(1.07,4.77,-h)*jaw*(1.-smoothstep(-15.5,-8.7,position.x));
-    float trailing=smoothstep(3.9,7.03,edge)*smoothstep(-4.5,-1.1,d)*(1.-smoothstep(0.2,3.,h));
-    float faceArea=smoothstep(.4,3.02,d)*(1.-smoothstep(4.56,6.76,edge));
-    float arrow=1.-smoothstep(1.24,1.73,edge+.41*h-.39*max(0.,-h));
-    float blaze=faceArea*arrow*smoothstep(-2.28,-1.76,h)*(1.-smoothstep(2.86,3.6,h));
+    float edge=abs(u)+.09*sin(8.*u+2.2*h);
+    float jaw=smoothstep(1.65,3.7,edge)*(1.-smoothstep(3.3,5.8,d));
+    float collar=smoothstep(.85,4.2,-h)*jaw*(1.-smoothstep(-15.5,-7.8,position.x));
+    float chinUnder=smoothstep(-5.8,-2.4,h)*(1.-smoothstep(-1.4,-.1,h))*smoothstep(.5,3.4,d)*(1.-smoothstep(2.8,5.2,edge));
+    float trailing=smoothstep(3.6,6.8,edge)*smoothstep(-4.8,-1.,d)*(1.-smoothstep(.3,3.1,h));
+    float faceArea=smoothstep(.3,2.9,d)*(1.-smoothstep(4.6,6.8,edge));
+    float arrow=1.-smoothstep(1.32,1.82,edge+.40*h-.44*max(0.,-h));
+    float blaze=faceArea*arrow*smoothstep(-3.1,-1.8,h)*(1.-smoothstep(2.9,3.7,h));
     float ear=smoothstep(2.68,4.7,h)*smoothstep(2.46,3.74,edge);
-    float stocking=smoothstep(2.6,7.7,abs(position.x))*(1.-smoothstep(7.1,17.4,position.y));
-    marking=vec4(max(collar,.63*trailing),blaze,ear,stocking);
+    float stocking=max(
+      smoothstep(2.4,7.4,abs(position.x))*(1.-smoothstep(8.2,17.8,position.y)),
+      (1.-smoothstep(13.2,17.4,position.y))*smoothstep(-14.5,-8.5,position.x)*(1.-smoothstep(12.5,17.5,position.x))
+    );
+    float saddle=smoothstep(-11.,-4.,position.x)*(1.-smoothstep(14.5,19.5,position.x))*smoothstep(16.5,23.5,position.y);
+    marking=vec4(max(max(collar,chinUnder*.9),.62*trailing),blaze,ear,stocking);
+    coatZone=vec2(saddle,smoothstep(14.5,20.5,position.x)*smoothstep(20.,26.,position.y));
     #include <project_vertex>`)
   s.fragmentShader=field+s.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
-   vec3 milk=vec3(.635,.619,.591);
-   float pale=max(max(marking.x,.67*marking.y),marking.w*.416);
-   diffuseColor.rgb=mix(diffuseColor.rgb,max(diffuseColor.rgb,milk*.83+.17*diffuseColor.rgb),pale);
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.082,.061,.058)+.34*diffuseColor.rgb,marking.z*.59);
+   vec3 milk=vec3(.74,.745,.755);
+   float pale=max(max(marking.x,.78*marking.y),marking.w*.58);
+   diffuseColor.rgb=mix(diffuseColor.rgb,max(diffuseColor.rgb,milk*.84+.16*diffuseColor.rgb),pale);
+   // Harmonize warm beige back saddle into soft cool silvery blue-gray matching mask & tail.
+   float lumS=dot(diffuseColor.rgb,vec3(.299,.587,.114));
+   vec3 coolSaddle=mix(diffuseColor.rgb,vec3(lumS*.94,lumS*.97,lumS*1.045),.62);
+   diffuseColor.rgb=mix(diffuseColor.rgb,coolSaddle,coatZone.x*.75);
+   // Cool blue-gray ears (matching Blue Bicolor points, not dark warm brown).
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.21,.235)+.38*diffuseColor.rgb,marking.z*.48);
   `)
  }
 }

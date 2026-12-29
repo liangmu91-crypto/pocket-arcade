@@ -70,7 +70,7 @@ export function groom(actor,k,quality=1){
   const framing=loft?smooth(-8.8,-13.83,x)*smooth(3.39,-.21,faceH)*smooth(-12.67,-7.02,faceH):0
   const collar=k===1||k===3?smooth(-9.14,-15.74,x)*smooth(4.42,.86,faceD)*
    smooth(-.1,-2.96,faceH)*smooth(-14,-8.04,faceH)*smooth(-7.32,-3.58,faceD):0
-  const baseLength=(a.length*raw+collar*(k===1?.64:.83)+max(1.91*bib,1.87*mane,.38*throat)+.41*bib*max(0,1-abs(z*.14)))*(1-.51*jaw)*(1-.48*chin)
+  const baseLength=(a.length*raw+collar*(k===1?.64:.83)+max(1.05*bib,.95*mane,.34*throat)+.2*bib*max(0,1-abs(z*.14)))*(1-.46*jaw)*(1-.42*chin)
   // The ruff flows into a shorter, downward-combed coat on each
   // forearm. Breeches are longest behind the stifle, above the hock.
   // Keep a short, close-growing coat over the toe pads.
@@ -102,14 +102,14 @@ export function groom(actor,k,quality=1){
   const flow=loft?sin(x*2.15+y*.78+z*1.45+.64*sin(x*.86-y*.36)):0
   const tip=loft?plume*smooth(26.41,33.1,x):0
   const legHair=.22*foot*smooth(.17,1.64,y)+sleeve*(.365+.21*rear)+stem*(.27+.09*hind)+fringeBack*(.78+.13*hind)
-  const plush=baseLength*(1-.24*foot-.25*plume-.083*bib)+legHair*(1+.22*tuft)+.86*breeches+
-   .83*sideFall+.98*fringe+.37*fan+.31*cheekFall+plume*(.56+.42*tip)+1.53*down+1.94*fanning+1.72*earDown
-  const length=loft?(plush*(1+.13*tangles*max(down,sideFall,fanning,stem))+1.79*cascade)*(1-.69*brow):baseLength
+  const plush=baseLength*(1-.24*foot-.22*plume-.06*bib)+legHair*(1+.18*tuft)+.82*breeches+
+   .68*sideFall+.72*fringe+.28*fan+.26*cheekFall+plume*(.68+.46*tip)+.58*down+.48*fanning+.95*earDown
+  const length=loft?(plush*(1+.1*tangles*max(down,sideFall,fanning,stem))+.42*cascade)*(1-.76*brow):baseLength
   const lip=detail?lipMask(x-a.face[0],faceH,z-a.face[2]):0
   const fineLength=detail?(loft?.235:.159)*lip*(.58+.66*rand())*mix(1.226,.63,smooth(-.83,.13,faceH-mv)):0
   const muzzleShort=smooth(-3.91,-1.34,faceD-md)*smooth(4.48,2.44,abs(faceU-mu))*smooth(1.28,.19,faceH-mv)*smooth(-3.56,-1.38,faceH-mv)
   const variety=detail?0:loft?.695+.333*rand()+.058*h1+.097*flow+.169*(rand()**9):.54+.59*rand()+.157*h1+.206*(rand()**8)
-  const len=detail?fineLength:length*variety*(1-(loft?.71:.36)*earCut+.44*earDown)*(1-.87*muzzle)*(1-.81*muzzleShort)
+  const len=detail?fineLength:length*variety*(1-(loft?.52:.36)*earCut+.32*earDown)*(1-.87*muzzle)*(1-.81*muzzleShort)
   const back=smooth(a.back-6,a.back,y)
   guide.set(.8*(1-leg),mix(-.93,-.24,back)-leg*.46,.09*h1)
   if(face>.03){
@@ -140,12 +140,12 @@ export function groom(actor,k,quality=1){
    guide.lerp(legGuide,clamp(max(limbs*.98,.79*fluff)))
   }
   if(collar>.001)guide.lerp(B.set(.88+.09*h2,-.69+.14*h1,.11*z+.19*h2),collar)
-  if(sideFall+fringe>.001)guide.lerp(B.set(.68+.21*flow,-1.08,.045*z+.09*h2),max(sideFall,fringe))
-  if(bib+throat+fan>.001)guide.lerp(B.set(.19+.41*smooth(-17,-8,x)+.12*flow,-1.14,.106*z+.07*h2),max(bib,throat,fan))
-  if(mane+cheekFall>.001)guide.lerp(B.set(.46*cy+faceU*.185*sy,-1.04+.36*cheekFall,-.46*sy+.176*faceU*cy),max(mane,cheekFall))
-  if(down>.01)guide.lerp(B.set(.12+.18*flow,-1.12,.079*z+.1*h1),down)
-  if(fanning>.01)guide.lerp(B.set(.48*cy+faceU*.117*sy,-1.07,-.48*sy+.125*faceU*cy),fanning)
-  if(earDown>.02)guide.lerp(B.set(-cy-.24*faceU*sy,.79+.53*h1,sy-.24*faceU*cy),min(1,earDown*1.88))
+  if(sideFall+fringe>.001)guide.lerp(B.set(.82+.18*flow,-.92,.05*z+.08*h2),max(sideFall,fringe))
+  if(bib+throat+fan>.001)guide.lerp(B.set(.38+.36*smooth(-17,-8,x)+.1*flow,-.96,.12*z+.07*h2),max(bib,throat,fan))
+  if(mane+cheekFall>.001)guide.lerp(B.set(.58*cy+faceU*.29*sy,-.68+.28*cheekFall,-.58*sy+.27*faceU*cy),max(mane,cheekFall))
+  if(down>.01)guide.lerp(B.set(.34+.16*flow,-.94,.11*z+.09*h1),down)
+  if(fanning>.01)guide.lerp(B.set(.56*cy+faceU*.24*sy,-.74,-.56*sy+.23*faceU*cy),fanning)
+  if(earDown>.02)guide.lerp(B.set(-.62*cy-.18*faceU*sy,.62+.34*h1,.62*sy-.18*faceU*cy),min(1,earDown*1.35))
   if(detail){
    const side=clamp((faceU-mu)*.83,-1,1)
    const upslope=smooth(-.23,.38,faceH-mv)
@@ -171,21 +171,19 @@ export function groom(actor,k,quality=1){
    guide.normalize()
   }
   if(loft&&max(mane,bib,throat)>.04){
-   guide.y-=.18*mane+.27*bib+.31*throat
+   guide.y-=.12*mane+.19*bib+.22*throat
    guide.normalize()
   }
   if(!detail&&max(down,fanning)>.001){
-   // A long ruff falls past the breastbone. Force the free end past
-   // steep normals that would otherwise fan out as a horizontal shelf.
    const c=max(down,fanning),flank=clamp((z-.97)*.17,-1,1)
-   const cross=clamp(faceU*.23,-1,1)*fanning
-   const dir=B.set(-.26+.59*cross+.165*flow,-1.22,.36*flank+.41*cross+.098*h2).normalize()
-   guide.lerp(dir,.84*c).normalize()
+   const cross=clamp(faceU*.22,-1,1)*fanning
+   const dir=B.set(.18+.36*cross+.12*flow,-1.02,.32*flank+.28*cross+.08*h2).normalize()
+   guide.lerp(dir,.42*c).normalize()
   }
   if(!detail&&cascade>.001){
-   const dir=B.set(-.96*cy+.056*faceU*sy+.09*flow,-1.09,1.39*sy+.11*faceU*cy+.11*tangles).normalize()
-   guide.lerp(dir,cascade).normalize()
-   guide.addScaledVector(N,max(0,.19-N.dot(guide))*cascade).normalize()
+   const dir=B.set(.14*cy+.12*faceU*sy+.08*flow,-1.04,-.14*sy+.14*faceU*cy+.08*tangles).normalize()
+   guide.lerp(dir,.52*cascade).normalize()
+   guide.addScaledVector(N,max(0,.16-N.dot(guide))*cascade).normalize()
   }
   // Skin each strand as a unit so bent wrist and ear seams cannot comb
   // a triangle into a long spike.
@@ -226,8 +224,8 @@ export function groom(actor,k,quality=1){
    hair[i*4]=len*(guide.x+bend);hair[i*4+1]=len*(guide.y-(.13*plume+.16*fan+.16*sideFall+.09*breeches)*t);hair[i*4+2]=len*(guide.z+bend*.65);hair[i*4+3]=t
    size[2*i]=t===1?0:(l%2?width:-width)*(1-t*.59)
    size[2*i+1]=crest*(.72+.28*h1)
-   silk[2*i]=loft?clamp(max(.61*framing,.49*fan,.26*limbs+.084*hind,.32*breeches,.16*plume,.115))*(.66+.34*t):0
-   silk[2*i+1]=loft?min(1,.23*fan+.29*mane+.27*throat+.155*locks+.078*foot+.16*breeches+.21*fringe+.088*pale+.26*down+.51*fanning+earDown*.86+.35*chin)*t:0
+   silk[2*i]=loft?clamp(max(.26*framing,.22*fan,.16*limbs+.06*hind,.18*breeches,.12*plume,.34*brow,.08))*(.66+.34*t):0
+   silk[2*i+1]=loft?min(1,.18*fan+.22*mane+.22*throat+.14*locks+.08*foot+.14*breeches+.16*fringe+.06*pale+.18*down+.24*fanning+earDown*.72+.28*chin)*t:0
   }
   for(let i=0;i<active;i++)links[used[i]]=0
  }
@@ -257,19 +255,22 @@ export function groom(actor,k,quality=1){
     vec3 transformed=position+fibre.w*(tangent+spike+curve)+spread.x*(1.+.48*crest)*wing;
   `)
   s.fragmentShader='varying vec2 fibreSilk;\n'+s.fragmentShader.replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;','')).replace('#include <opaque_fragment>',`
-    vec3 transmission=diffuseColor.rgb*vec3(1.066,1.053,1.08);
+    vec3 transmission=diffuseColor.rgb*vec3(1.04,1.04,1.06);
     outgoingLight=mix(outgoingLight,transmission,fibreSilk.x);
-    outgoingLight=mix(outgoingLight,vec3(.731,.714,.687),fibreSilk.y*.604);
+    outgoingLight=mix(outgoingLight,vec3(.78,.785,.80),fibreSilk.y*.28);
     #include <opaque_fragment>`)
   if(curved){
-   // UV islands have dark padding. Don't pull a whole black guard hair
-   // out of a single padded texel on this cat's pale back or trousers.
+   // UV islands have dark padding. Clamp near-black padded texels across
+   // the whole Ragdoll (including forehead/crown) and keep pale body/legs clean.
    s.vertexShader='varying float paleRoot;\n'+s.vertexShader.replace('#include <project_vertex>',`
     paleRoot=smoothstep(-13.,-8.,position.x)*(1.-smoothstep(14.6,19.8,position.x)*smoothstep(22.,28.,position.y));
     #include <project_vertex>`)
    s.fragmentShader='varying float paleRoot;\n'+s.fragmentShader.replace('#include <map_fragment>',`
     #include <map_fragment>
-    diffuseColor.rgb=max(diffuseColor.rgb,vec3(.155,.134,.13)*paleRoot);`)
+    float rootLum=dot(diffuseColor.rgb,vec3(.299,.587,.114));
+    float padMask=1.-smoothstep(.04,.16,rootLum);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.28,.286,.305),padMask*.95);
+    diffuseColor.rgb=max(diffuseColor.rgb,vec3(.23,.235,.25)*paleRoot);`)
   }
  }
  coatColour(material,k,a)
