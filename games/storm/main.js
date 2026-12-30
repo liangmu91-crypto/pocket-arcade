@@ -32,11 +32,67 @@ let captionEnd = 0;
 let meme = false;
 let movementId = null;
 let currentVoice;
+let currentVoiceActive = false;
+let currentVoiceUntil = 0;
+let currentVoicePriority = 0;
+let shinraVoice = null;
+let shinraVoiceActive = false;
+let shinraVoiceUntil = 0;
 const effects = new Map();
 
+function stopCurrentVoice() {
+  currentVoiceActive = false;
+  currentVoiceUntil = 0;
+  currentVoicePriority = 0;
+  if (currentVoice) {
+    try { currentVoice.stop(); } catch (_) {}
+  }
+}
+function stopShinraVoice() {
+  shinraVoiceActive = false;
+  shinraVoiceUntil = 0;
+  if (shinraVoice) {
+    try { shinraVoice.stop(); } catch (_) {}
+  }
+}
+function isShinraVoiceLocked() {
+  return shinraVoiceActive && performance.now() < shinraVoiceUntil;
+}
+function ensureShinraVoice() {
+  if (shinraVoice) return shinraVoice;
+  const sound = dy.createInnerAudioContext();
+  sound.src = VOICE_DATA.pain_shinra.src;
+  sound.volume = 1;
+  sound.onEnded?.(() => { shinraVoiceActive = false; shinraVoiceUntil = 0; });
+  sound.onError?.(() => { shinraVoiceActive = false; shinraVoiceUntil = 0; });
+  shinraVoice = sound;
+  return sound;
+}
+function playShinraVoice() {
+  const info = VOICE_DATA.pain_shinra;
+  stopCurrentVoice();
+  caption = info;
+  captionEnd = elapsedMs + (info.duration || 2350);
+  if (!visible || !touched) return;
+  try {
+    const sound = ensureShinraVoice();
+    // stop() fires dystop synchronously in douyin-web-sdk, so reset state BEFORE marking active.
+    sound.stop();
+    shinraVoiceActive = true;
+    shinraVoiceUntil = performance.now() + 2450;
+    sound.play();
+  } catch (error) {
+    shinraVoiceActive = false;
+    shinraVoiceUntil = 0;
+    console.warn('神罗配音', error);
+  }
+}
 function stopAudio() {
-  currentVoice?.stop();
-  for (const sound of effects.values()) sound.stop();
+  stopCurrentVoice();
+  stopShinraVoice();
+  for (const sound of effects.values()) {
+    try { sound.stop(); } catch (_) {}
+  }
 }
 function playSfx(kind) {
   if (!visible || !touched) return;
@@ -54,37 +110,71 @@ function playSfx(kind) {
 }
 // Use game time so that tab switches and pauses never accumulate voice events.
 let nextRiceMs = 7000;
-let pendingShinra = false;
-function beginRoundAudio() {
+function beginRoundAudio(skipOpening = false) {
   if (touched) return;
   touched = true;
-  speakLine('rice_opening', true);
+  if (!skipOpening) {
+    speakLine('rice_opening', false);
+  }
 }
 function updateRiceVoice() {
   if (elapsedMs >= nextRiceMs) {
+    const now = performance.now();
+    if (isShinraVoiceLocked() || (currentVoiceActive && now < currentVoiceUntil && currentVoicePriority >= (VOICE_DATA.rice_opening.priority || 3))) {
+      nextRiceMs = elapsedMs + 1000;
+      return;
+    }
     nextRiceMs += 10000;
-    speakLine('rice_opening', true);
-  } else if (pendingShinra && elapsedMs >= captionEnd) {
-    pendingShinra = false;
-    speakLine('pain_shinra', true);
+    speakLine('rice_opening', false);
   }
 }
-function speakLine(key, force) {
-  if (gameState === 'playing' && caption === VOICE_DATA.rice_opening && elapsedMs < captionEnd) {
-    if (key === 'pain_shinra') pendingShinra = true;
-    return;
-  }
+function speakLine(key, force, override = false) {
   const info = VOICE_DATA[key];
-  if (!info || (!force && caption && elapsedMs < captionEnd - 1200)) return;
+  if (!info) return;
+  if (gameState === 'playing' && !override && isShinraVoiceLocked()) return;
+  const now = performance.now();
+  const dur = info.duration || (key === 'pain_intro' ? 9700 : 2300);
+  const priority = info.priority || 1;
+  if (!override && currentVoiceActive && now < currentVoiceUntil) {
+    if (!force) return;
+    if (gameState === 'playing' && priority <= currentVoicePriority) return;
+  }
   caption = info;
-  captionEnd = elapsedMs + (info.duration || (key === 'pain_intro' ? 4600 : 2300));
+  captionEnd = elapsedMs + dur;
   if (!visible || !touched) return;
   try {
-    currentVoice?.destroy();
-    currentVoice = dy.createInnerAudioContext();
-    currentVoice.src = info.src;
-    currentVoice.play();
-  } catch (error) { console.warn('配音', error); }
+    if (override) stopShinraVoice();
+    if (currentVoice) {
+      try { currentVoice.destroy(); } catch (_) {}
+      currentVoice = null;
+    }
+    const sound = dy.createInnerAudioContext();
+    sound.src = info.src;
+    sound.onEnded?.(() => {
+      if (currentVoice === sound) {
+        currentVoiceActive = false;
+        currentVoiceUntil = 0;
+        currentVoicePriority = 0;
+      }
+    });
+    sound.onError?.(() => {
+      if (currentVoice === sound) {
+        currentVoiceActive = false;
+        currentVoiceUntil = 0;
+        currentVoicePriority = 0;
+      }
+    });
+    currentVoice = sound;
+    currentVoiceActive = true;
+    currentVoiceUntil = now + dur;
+    currentVoicePriority = priority;
+    sound.play();
+  } catch (error) {
+    currentVoiceActive = false;
+    currentVoiceUntil = 0;
+    currentVoicePriority = 0;
+    console.warn('配音', error);
+  }
 }
 
 
@@ -100,7 +190,8 @@ const VOICE_DATA = {
     cn: "一袋米要扛几楼！",
     meme: "一袋米要扛几楼！",
     jp: "痛みを感じろ！",
-    duration: 2200
+    duration: 2200,
+    priority: 3
   },
   pain_intro: {
     src: "assets/6.mp3",
@@ -108,6 +199,7 @@ const VOICE_DATA = {
     cn: "感受痛楚吧，思考痛楚吧，接受痛楚吧，知晓痛楚吧！",
     meme: "一袋米要扛几楼！一袋米要扛二楼！一袋米有好多累！一袋米要我洗嘞！",
     jp: "痛みを感じろ。痛みを考えろ。痛みを受け取れ。痛みを知れ。",
+    duration: 9700,
     priority: 3
   },
   pain_shinra: {
@@ -116,7 +208,8 @@ const VOICE_DATA = {
     cn: "神罗天征！！",
     meme: "辛辣天森！！（全部给我弹飞！）",
     jp: "神羅天征！！",
-    priority: 5
+    duration: 2350,
+    priority: 6
   },
   pain_rice_short: {
     src: "assets/8.mp3",
@@ -124,6 +217,7 @@ const VOICE_DATA = {
     cn: "感受痛楚吧！思考痛楚吧！（一袋米要扛几楼！）",
     meme: "一袋米要扛几楼！一袋米要扛二楼！！",
     jp: "痛みを感じろ！痛みを考えろ！",
+    duration: 5100,
     priority: 4
   },
   pain_kami_2: {
@@ -132,6 +226,7 @@ const VOICE_DATA = {
     cn: "跪下吧……我是神！",
     meme: "扛米也要跪下！我是神（私は神だ）！",
     jp: "ひざまずけ…私は、神だ。",
+    duration: 4300,
     priority: 4
   },
   pain_kami: {
@@ -140,6 +235,7 @@ const VOICE_DATA = {
     cn: "我是神。",
     meme: "我就是神！（谁敢不服！）",
     jp: "私は、神だ。",
+    duration: 2500,
     priority: 4
   },
   pain_sekai: {
@@ -148,6 +244,7 @@ const VOICE_DATA = {
     cn: "从现在起——让世界感受痛楚！！",
     meme: "从现在起——扛米上天台感受痛楚！！",
     jp: "ここより、世界に痛みを！！",
+    duration: 3300,
     priority: 4
   },
   pain_damage: {
@@ -156,7 +253,8 @@ const VOICE_DATA = {
     cn: "不知晓痛楚之人，绝不会理解真正的和平！",
     meme: "衣服破了也要扛米！你根本不懂真正的痛楚！",
     jp: "痛みを知らぬ者に、本当の平和は分からん！",
-    priority: 4
+    duration: 4200,
+    priority: 5
   },
   pain_collapse: {
     src: "assets/13.mp3",
@@ -164,6 +262,7 @@ const VOICE_DATA = {
     cn: "但我的痛苦，在你之上啊啊啊！！",
     meme: "但我的画风，在你之上啊啊啊！！",
     jp: "俺の痛みは、お前以上だ！！",
+    duration: 3700,
     priority: 5
   },
   jutsu_katon: {
@@ -172,6 +271,7 @@ const VOICE_DATA = {
     cn: "火遁·豪火球之术！",
     meme: "火遁·豪火球之术！",
     jp: "火遁・豪火球の術！",
+    duration: 2500,
     priority: 1
   },
   jutsu_raikiri: {
@@ -180,6 +280,7 @@ const VOICE_DATA = {
     cn: "雷遁·雷切！",
     meme: "雷遁·雷切！",
     jp: "雷遁・雷切！",
+    duration: 1850,
     priority: 1
   },
   jutsu_rasen: {
@@ -188,6 +289,7 @@ const VOICE_DATA = {
     cn: "风遁·螺旋手里剑！",
     meme: "风遁·螺旋手里剑！",
     jp: "風遁・螺旋手裏剣！",
+    duration: 3300,
     priority: 3
   },
   jutsu_goryuka: {
@@ -196,6 +298,7 @@ const VOICE_DATA = {
     cn: "火遁·豪龙火之术！",
     meme: "火遁·豪龙火之术！",
     jp: "火遁・豪龍火の術！",
+    duration: 2800,
     priority: 1
   },
   jutsu_odama: {
@@ -204,6 +307,7 @@ const VOICE_DATA = {
     cn: "仙法·超大玉螺旋丸！",
     meme: "仙法·超大玉螺旋丸！",
     jp: "仙法・超大玉螺旋丸！",
+    duration: 3200,
     priority: 2
   },
   jutsu_hosenka: {
@@ -212,6 +316,7 @@ const VOICE_DATA = {
     cn: "火遁·凤仙火之术！",
     meme: "火遁·凤仙火连发！",
     jp: "火遁・鳳仙火の術！",
+    duration: 1950,
     priority: 1
   },
   jutsu_haisekisho: {
@@ -220,6 +325,7 @@ const VOICE_DATA = {
     cn: "火遁·灰积烧！",
     meme: "火遁·抽烟点灰积烧！",
     jp: "火遁・灰積焼！",
+    duration: 2250,
     priority: 1
   },
   jutsu_gokamekkyaku: {
@@ -228,6 +334,7 @@ const VOICE_DATA = {
     cn: "火遁·豪火灭却！",
     meme: "火遁·全屏火海你起舞吗！",
     jp: "火遁・豪火滅却！",
+    duration: 2800,
     priority: 2
   },
   jutsu_raiju: {
@@ -236,6 +343,7 @@ const VOICE_DATA = {
     cn: "雷遁·雷兽追牙！",
     meme: "雷遁·放狗咬天道！",
     jp: "雷遁・雷獣追牙！",
+    duration: 2400,
     priority: 1
   },
   jutsu_shinkugyoku: {
@@ -244,6 +352,7 @@ const VOICE_DATA = {
     cn: "风遁·真空玉！",
     meme: "风遁·根部空气炮！",
     jp: "風遁・真空玉！",
+    duration: 3250,
     priority: 1
   },
   jutsu_suiryudan: {
@@ -252,6 +361,7 @@ const VOICE_DATA = {
     cn: "水遁·水龙弹之术！",
     meme: "水遁·44个印水龙弹！",
     jp: "水遁・水龍弾の術！",
+    duration: 2700,
     priority: 1
   },
   jutsu_yominuma: {
@@ -260,6 +370,7 @@ const VOICE_DATA = {
     cn: "土遁·黄泉沼！",
     meme: "土遁·全员陷泥潭！",
     jp: "土遁・黄泉沼！",
+    duration: 1950,
     priority: 1
   },
   jutsu_kagemane: {
@@ -268,6 +379,7 @@ const VOICE_DATA = {
     cn: "影子模仿术！",
     meme: "真麻烦啊·影子模仿术！",
     jp: "影真似の術！",
+    duration: 1400,
     priority: 1
   },
   jutsu_nikudan: {
@@ -276,6 +388,7 @@ const VOICE_DATA = {
     cn: "肉弹战车！",
     meme: "谁说我胖·肉弹战车！",
     jp: "肉弾戦車！",
+    duration: 1800,
     priority: 1
   },
   jutsu_chobaika: {
@@ -284,6 +397,7 @@ const VOICE_DATA = {
     cn: "超倍化之术！",
     meme: "如来神掌·超倍化之术！",
     jp: "超倍化の術！",
+    duration: 2150,
     priority: 2
   },
   jutsu_kusho: {
@@ -292,6 +406,7 @@ const VOICE_DATA = {
     cn: "八卦空掌！",
     meme: "白眼锁敌·八卦空掌！",
     jp: "八卦空掌！",
+    duration: 2000,
     priority: 1
   },
   jutsu_soshiken: {
@@ -300,6 +415,7 @@ const VOICE_DATA = {
     cn: "柔步双狮拳！",
     meme: "全力出击·柔步双狮拳！",
     jp: "柔歩双獅拳！",
+    duration: 2400,
     priority: 2
   },
   jutsu_kikaichu: {
@@ -308,6 +424,7 @@ const VOICE_DATA = {
     cn: "秘术·寄坏虫之术。",
     meme: "别无视我·寄坏虫群！",
     jp: "秘術・寄壊蟲の術。",
+    duration: 2950,
     priority: 1
   },
   jutsu_gatsuga: {
@@ -316,6 +433,7 @@ const VOICE_DATA = {
     cn: "牙通牙！！",
     meme: "人兽合一·双钻牙通牙！",
     jp: "牙通牙！！",
+    duration: 1050,
     priority: 1
   },
   jutsu_shintenshin: {
@@ -324,6 +442,7 @@ const VOICE_DATA = {
     cn: "心转身之术！",
     meme: "方向反转·心转身之术！",
     jp: "心転身の術！",
+    duration: 1800,
     priority: 1
   },
   jutsu_jukai: {
@@ -332,6 +451,7 @@ const VOICE_DATA = {
     cn: "木遁·树界降诞！",
     meme: "大地绿化·树界降诞！",
     jp: "木遁・樹界降誕！",
+    duration: 2800,
     priority: 2
   },
   jutsu_goemon: {
@@ -340,6 +460,7 @@ const VOICE_DATA = {
     cn: "仙法·五右卫门！",
     meme: "沸腾油锅·仙法五右卫门！",
     jp: "仙法・五右衛門！",
+    duration: 2250,
     priority: 2
   },
   jutsu_yagai: {
@@ -348,6 +469,7 @@ const VOICE_DATA = {
     cn: "夜凯！！",
     meme: "一脚踢出大结局·夜凯！！",
     jp: "夜ガイ！！",
+    duration: 1150,
     priority: 2
   },
   jutsu_kamui: {
@@ -356,6 +478,7 @@ const VOICE_DATA = {
     cn: "神威！！",
     meme: "时空间吸尘器·神威！",
     jp: "神威！！",
+    duration: 1100,
     priority: 2
   },
   jutsu_amaterasu: {
@@ -364,6 +487,7 @@ const VOICE_DATA = {
     cn: "天照。",
     meme: "烧不灭的黑炎·天照。",
     jp: "天照。",
+    duration: 1250,
     priority: 2
   },
   jutsu_hiraishin: {
@@ -372,6 +496,7 @@ const VOICE_DATA = {
     cn: "飞雷神·二段！",
     meme: "黄色闪光瞬移砸顶！",
     jp: "飛雷神・二の段！",
+    duration: 1900,
     priority: 2
   },
   jutsu_kirin: {
@@ -380,6 +505,7 @@ const VOICE_DATA = {
     cn: "雷遁·麒麟！！",
     meme: "随雷鸣一起消散吧·麒麟！",
     jp: "雷遁・麒麟！！",
+    duration: 2200,
     priority: 2
   },
   jutsu_bijudama: {
@@ -388,6 +514,7 @@ const VOICE_DATA = {
     cn: "尾兽玉！！",
     meme: "暴走狂兽·尾兽玉！",
     jp: "尾獣玉！！",
+    duration: 2250,
     priority: 2
   }
 };
@@ -655,7 +782,8 @@ function surroundPlayer() {
 
 function resetMatch() {
   nextRiceMs = 7000;
-  pendingShinra = false;
+  stopCurrentVoice();
+  stopShinraVoice();
   caption = null;
   captionEnd = 0;
   kamiSpoken = false;
@@ -851,8 +979,8 @@ function triggerShinraTensei() {
 
   repelProjectilesInDome(player.shinraWaveR);
 
-  // The burst plays immediately. Queue the shout if the rice line is still playing.
-  speakLine('pain_shinra', true);
+  // Play Shinra Tensei on its own dedicated protected channel so nothing cuts it short.
+  playShinraVoice();
 }
 
 function segDist(px, py, x1, y1, x2, y2) {

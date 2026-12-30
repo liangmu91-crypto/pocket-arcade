@@ -44,6 +44,7 @@
         ctx.drawImage(element, sx, sy, sw, sh, dx, dy, sw, sh);
       };
     } else {
+      element.preload = 'auto';
       player = {
         pause: function () { element.pause(); },
         get buffered() {
@@ -789,23 +790,61 @@
   function webSafeSnapshot() {
     var w = Math.max(1, root.innerWidth || 390);
     var h = Math.max(1, root.innerHeight || 844);
-    var rect = Object.freeze({ left: 0, top: 0, right: w, bottom: h, width: w, height: h });
+    var sa = (root.ToyBridge && typeof root.ToyBridge.getSafeArea === 'function')
+      ? root.ToyBridge.getSafeArea()
+      : null;
+    var left = sa && Number.isFinite(sa.left) ? Math.max(0, sa.left) : 0;
+    var top = sa && Number.isFinite(sa.top) ? Math.max(0, sa.top) : 0;
+    var rightInset = sa && Number.isFinite(sa.right) ? Math.max(0, sa.right) : 0;
+    var bottomInset = sa && Number.isFinite(sa.bottom) ? Math.max(0, sa.bottom) : 0;
+    var right = Math.max(left + 1, w - rightInset);
+    var bottom = Math.max(top + 1, h - bottomInset);
+    var rect = Object.freeze({ left: left, top: top, right: right, bottom: bottom, width: right - left, height: bottom - top });
     return Object.freeze({ safeArea: rect, avoidAreas: Object.freeze([]), hasAvoidAreas: false });
   }
+  var safeAreaUnsubs = new Map();
   var webArea = {
     getSafeArea: webSafeSnapshot,
     refreshSafeArea: webSafeSnapshot,
     onSafeAreaChange: function (cb) {
-      if (typeof cb !== 'function') return;
-      root.addEventListener('resize', function () { cb(webSafeSnapshot()); });
+      if (typeof cb !== 'function' || safeAreaUnsubs.has(cb)) return;
+      var handler = function () { try { cb(webSafeSnapshot()); } catch (e) { console.error('[webSafeArea]', e); } };
+      root.addEventListener('resize', handler);
+      var offBridge = (root.ToyBridge && typeof root.ToyBridge.onSafeAreaChange === 'function')
+        ? root.ToyBridge.onSafeAreaChange(handler)
+        : null;
+      safeAreaUnsubs.set(cb, function () {
+        root.removeEventListener('resize', handler);
+        if (typeof offBridge === 'function') offBridge();
+      });
     },
-    offSafeAreaChange: function () {},
+    offSafeAreaChange: function (cb) {
+      if (cb === undefined) {
+        safeAreaUnsubs.forEach(function (off) { off(); });
+        safeAreaUnsubs.clear();
+        return;
+      }
+      var off = safeAreaUnsubs.get(cb);
+      if (off) {
+        off();
+        safeAreaUnsubs.delete(cb);
+      }
+    },
     watchSafeArea: function (cb) {
       if (typeof cb !== 'function') throw new TypeError('Expected a safe area callback');
       var handler = function () { try { cb(webSafeSnapshot()); } catch (e) { console.error('[webSafeArea]', e); } };
       handler();
       root.addEventListener('resize', handler);
-      return { get supportsChanges() { return true; }, unsubscribe: function () { root.removeEventListener('resize', handler); } };
+      var offBridge = (root.ToyBridge && typeof root.ToyBridge.onSafeAreaChange === 'function')
+        ? root.ToyBridge.onSafeAreaChange(handler)
+        : null;
+      return {
+        get supportsChanges() { return true; },
+        unsubscribe: function () {
+          root.removeEventListener('resize', handler);
+          if (typeof offBridge === 'function') offBridge();
+        }
+      };
     }
   };
   Object.assign(dy, webArea, article, cloudArchive());
